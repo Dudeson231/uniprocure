@@ -1,0 +1,1498 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/authStore";
+import { api } from "@/lib/api";
+
+const formatNGN = (amount: number) =>
+  new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount || 0);
+
+export default function OfficerDashboard() {
+  const router = useRouter();
+  const { user, token, logout } = useAuthStore();
+  const [mounted, setMounted] = useState(false);
+
+  // Core Data States
+  const [sites, setSites] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [engineers, setEngineers] = useState<any[]>([]);
+  const [admins, setAdmins] = useState<any[]>([]);
+  const [requisitions, setRequisitions] = useState<any[]>([]);
+  const [archivedReqs, setArchivedReqs] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("overview");
+
+  // Filters
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [siteFilter, setSiteFilter] = useState("");
+
+  // Site, Stage & Limit Form States
+  const [newSiteName, setNewSiteName] = useState("");
+  const [isSubmittingSite, setIsSubmittingSite] = useState(false);
+  const [stageSiteId, setStageSiteId] = useState("");
+  const [newStageName, setNewStageName] = useState("");
+  const [limitStageId, setLimitStageId] = useState("");
+  const [limitCategoryId, setLimitCategoryId] = useState("");
+  const [limitMaxQty, setLimitMaxQty] = useState("");
+  const [limitUnit, setLimitUnit] = useState("tons");
+
+  // Category & Supplier States
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [isSubmittingCategory, setIsSubmittingCategory] = useState(false);
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [newSupplierContact, setNewSupplierContact] = useState("");
+  const [isSubmittingSupplier, setIsSubmittingSupplier] = useState(false);
+
+  // Engineer Assignment States
+  const [selectedEngineerId, setSelectedEngineerId] = useState("");
+  const [selectedSiteId, setSelectedSiteId] = useState("");
+  const [isAssigning, setIsAssigning] = useState(false);
+
+  // Review, Edit & Pricing Modal State
+  const [reviewingReq, setReviewingReq] = useState<any>(null);
+  const [selectedSupplierId, setSelectedSupplierId] = useState("");
+  const [editItems, setEditItems] = useState<any[]>([]);
+  const [taxRate, setTaxRate] = useState<number>(0);
+  const [isSavingReview, setIsSavingReview] = useState(false);
+
+  // Send to Admin Modal State
+  const [dispatchingReq, setDispatchingReq] = useState<any>(null);
+  const [chosenAdminId, setChosenAdminId] = useState("");
+  const [isDispatching, setIsDispatching] = useState(false);
+
+  // Printable PO Modal State
+  const [printableReq, setPrintableReq] = useState<any>(null);
+
+  // Forced password change (temporary password)
+  const [newPassword, setNewPassword] = useState("");
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const showPasswordModal = mounted && !!user?.requiresPasswordChange;
+
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      alert("Password must be at least 6 characters.");
+      return;
+    }
+    setIsUpdatingPassword(true);
+    try {
+      await api.patch("/auth/change-password", { newPassword });
+      useAuthStore.getState().updateUser({ requiresPasswordChange: false });
+      setNewPassword("");
+      alert("Password updated! Welcome to your dashboard.");
+    } catch {
+      alert("Failed to update password. Please try again.");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+  useEffect(() => {
+    setMounted(true);
+    if (!token) {
+      router.push("/login");
+    }
+  }, [token, router]);
+
+  const handleLogout = () => {
+    router.replace("/");
+    setTimeout(() => {
+      logout();
+    }, 50);
+  };
+
+  const fetchData = async () => {
+    if (!token) return;
+    try {
+      const [
+        sitesData,
+        categoriesData,
+        suppliersData,
+        engineersData,
+        adminsData,
+        reqsData,
+        archiveData,
+      ] = await Promise.all([
+        api.get("/procurement/sites"),
+        api.get("/procurement/categories"),
+        api.get("/procurement/suppliers"),
+        api.get("/procurement/engineers"),
+        api.get("/procurement/admins"),
+        api.get("/procurement/requisitions?isArchived=false"),
+        api.get("/procurement/archive"),
+      ]);
+
+      setSites(sitesData);
+      setCategories(categoriesData);
+      setSuppliers(suppliersData);
+      setEngineers(engineersData);
+      setAdmins(adminsData);
+      setRequisitions(reqsData);
+      setArchivedReqs(archiveData);
+    } catch (error) {
+      console.error("Failed to fetch dashboard data", error);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [token]);
+
+  // --- SITE, STAGE & LIMIT HANDLERS ---
+  const handleCreateSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSiteName.trim()) return;
+    setIsSubmittingSite(true);
+    try {
+      await api.post("/procurement/sites", { name: newSiteName });
+      setNewSiteName("");
+      fetchData();
+    } catch {
+      alert("Failed to create site.");
+    } finally {
+      setIsSubmittingSite(false);
+    }
+  };
+
+  const handleCreateStage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stageSiteId || !newStageName.trim()) return;
+    try {
+      await api.post(`/procurement/sites/${stageSiteId}/stages`, { name: newStageName });
+      alert("Stage added to site!");
+      setNewStageName("");
+      fetchData();
+    } catch {
+      alert("Failed to add stage.");
+    }
+  };
+
+  const handleSetStageLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!limitStageId || !limitCategoryId || !limitMaxQty) return;
+    try {
+      await api.post(`/procurement/stages/${limitStageId}/limits`, {
+        categoryId: limitCategoryId,
+        maxQuantity: Number(limitMaxQty),
+        unit: limitUnit,
+      });
+      alert("Stage material limit saved!");
+      setLimitMaxQty("");
+      fetchData();
+    } catch {
+      alert("Failed to save stage limit.");
+    }
+  };
+
+  // --- CATEGORY, SUPPLIER & ENGINEER HANDLERS ---
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
+    setIsSubmittingCategory(true);
+    try {
+      const newCat = await api.post("/procurement/categories", { name: newCategoryName });
+      setCategories([...categories, newCat]);
+      setNewCategoryName("");
+    } catch {
+      alert("Failed to create category.");
+    } finally {
+      setIsSubmittingCategory(false);
+    }
+  };
+
+  const handleCreateSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSupplierName.trim()) return;
+    setIsSubmittingSupplier(true);
+    try {
+      const newSup = await api.post("/procurement/suppliers", {
+        name: newSupplierName,
+        contactInfo: newSupplierContact,
+      });
+      setSuppliers([...suppliers, newSup]);
+      setNewSupplierName("");
+      setNewSupplierContact("");
+    } catch {
+      alert("Failed to create supplier.");
+    } finally {
+      setIsSubmittingSupplier(false);
+    }
+  };
+
+  const handleAssignEngineer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEngineerId || !selectedSiteId) {
+      alert("Please select both an engineer and a site.");
+      return;
+    }
+    setIsAssigning(true);
+    try {
+      await api.post("/procurement/sites/assign", {
+        userId: selectedEngineerId,
+        siteId: selectedSiteId,
+      });
+      alert("Engineer assigned successfully!");
+      fetchData();
+      setSelectedEngineerId("");
+      setSelectedSiteId("");
+    } catch {
+      alert("Failed to assign engineer.");
+    } finally {
+      setIsAssigning(false);
+    }
+  };
+
+  // --- REQUISITION REVIEW, ITEM EDITING & PRICING (NGN) ---
+  const handleOpenReviewModal = (req: any) => {
+    setReviewingReq(req);
+    setSelectedSupplierId(req.supplierId || "");
+    setTaxRate(req.tax || 0);
+    setEditItems(
+      (req.items || []).map((item: any) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unit: item.unit,
+        categoryId: item.categoryId,
+        unitPrice: item.unitPrice || 0,
+      }))
+    );
+  };
+
+  const handleAddReviewItem = () => {
+    setEditItems([
+      ...editItems,
+      {
+        description: "",
+        quantity: 1,
+        unit: "tons",
+        categoryId: categories[0]?.id || "",
+        unitPrice: 0,
+      },
+    ]);
+  };
+
+  const handleRemoveReviewItem = (index: number) => {
+    if (editItems.length <= 1) return;
+    setEditItems(editItems.filter((_, i) => i !== index));
+  };
+
+  const handleReviewItemChange = (index: number, field: string, value: any) => {
+    const updated = [...editItems];
+    updated[index] = { ...updated[index], [field]: value };
+    setEditItems(updated);
+  };
+
+  const handleSaveReview = async (thenSelectAdmin = false) => {
+    if (!reviewingReq) return;
+    setIsSavingReview(true);
+
+    const payload = {
+      supplierId: selectedSupplierId || undefined,
+      tax: Number(taxRate),
+      items: editItems.map((item) => ({
+        description: item.description,
+        quantity: Number(item.quantity),
+        unit: item.unit,
+        categoryId: item.categoryId,
+        unitPrice: Number(item.unitPrice || 0),
+      })),
+    };
+
+    try {
+      const updated = await api.patch(`/procurement/requisitions/${reviewingReq.id}/review`, payload);
+      setReviewingReq(updated);
+      fetchData();
+      if (thenSelectAdmin) {
+        openDispatchModal(updated);
+      } else {
+        alert("PO items, quantities, and NGN pricing saved!");
+      }
+    } catch (error: any) {
+      alert(error.message || "Failed to save PO changes.");
+    } finally {
+      setIsSavingReview(false);
+    }
+  };
+
+  // --- SEND TO ADMIN FOR APPROVAL ---
+  const openDispatchModal = (req: any) => {
+    setDispatchingReq(req);
+    setChosenAdminId(admins.length === 1 ? admins[0].id : "");
+  };
+
+  const handleSendToAdmin = async () => {
+    if (!dispatchingReq || !chosenAdminId) {
+      alert("Please select an Admin to send this PO to.");
+      return;
+    }
+    setIsDispatching(true);
+    try {
+      await api.patch(`/procurement/requisitions/${dispatchingReq.id}/send-approval`, {
+        adminId: chosenAdminId,
+      });
+      alert("PO dispatched to selected Admin for approval!");
+      setDispatchingReq(null);
+      setReviewingReq(null);
+      fetchData();
+    } catch (err: any) {
+      alert(err.message || "Failed to send PO to Admin.");
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
+  const handleUpdateStatus = async (reqId: string, newStatus: string) => {
+    try {
+      await api.patch(`/procurement/requisitions/${reqId}/status`, { status: newStatus });
+      fetchData();
+      if (reviewingReq?.id === reqId) {
+        setReviewingReq((prev: any) => (prev ? { ...prev, status: newStatus } : null));
+      }
+      alert(`Success: Order status updated to ${newStatus}`);
+    } catch (err: any) {
+      alert(err.message || "Failed to update requisition status.");
+    }
+  };
+
+  const handleUnarchive = async (reqId: string) => {
+    try {
+      await api.patch(`/procurement/requisitions/${reqId}/unarchive`, {});
+      alert("PO retrieved from archive to active requisitions!");
+      fetchData();
+    } catch {
+      alert("Failed to retrieve PO from archive.");
+    }
+  };
+
+  // Pricing Calculations (NGN)
+  const subtotal = editItems.reduce(
+    (sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0),
+    0
+  );
+  const taxAmount = subtotal * (taxRate / 100);
+  const grandTotal = subtotal + taxAmount;
+
+  // Filter Requisitions
+  const filteredRequisitions = requisitions.filter((req) => {
+    const matchesStatus = statusFilter === "ALL" || req.status === statusFilter;
+    const matchesSite = !siteFilter || req.siteId === siteFilter;
+    return matchesStatus && matchesSite;
+  });
+
+  const allStages = sites.flatMap((s) =>
+    (s.stages || []).map((st: any) => ({ ...st, siteName: s.name }))
+  );
+
+  if (!mounted || !token) return null;
+
+  return (
+    <div className="min-h-screen bg-gray-100 flex print:bg-white">
+      {/* Sidebar (Hidden on Print) */}
+      <aside className="w-64 bg-slate-900 text-white flex flex-col print:hidden">
+        <div className="p-6 border-b border-slate-700">
+          <h2 className="text-2xl font-bold text-blue-400">UniProcure</h2>
+          <p className="text-xs text-slate-400 mt-1">Procurement Command Center</p>
+        </div>
+        <nav className="flex-1 p-4 space-y-2">
+          {[
+            { id: "overview", label: "Overview" },
+            { id: "requisitions", label: `Requisitions (${requisitions.length})` },
+            { id: "archive", label: `PO Archive (${archivedReqs.length})` },
+            { id: "sites", label: "Sites & Stage Limits" },
+            { id: "categories", label: "Categories" },
+            { id: "suppliers", label: "Suppliers" },
+            { id: "engineers", label: "Engineers" },
+            { id: "admins", label: `Higher Admins (${admins.length}/2)` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`w-full text-left px-4 py-2 rounded transition-colors text-sm ${
+                activeTab === tab.id ? "bg-blue-600 font-semibold" : "hover:bg-slate-800"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+        <div className="p-4 border-t border-slate-700">
+          <div className="p-4 border-t border-slate-700">
+          <button
+            onClick={handleLogout}
+            className="w-full bg-red-600 hover:bg-red-700 px-4 py-2 rounded text-sm transition-colors"
+          >
+            Sign Out
+          </button>
+        </div>
+        </div>
+      </aside>
+
+      {/* Main Area */}
+      <main className="flex-1 p-8 text-black print:p-0">
+        <header className="flex justify-between items-center mb-8 print:hidden">
+          <h1 className="text-3xl font-bold capitalize">{activeTab.replace("-", " ")}</h1>
+          <div className="bg-white px-4 py-2 rounded-full shadow text-sm font-medium">
+            Officer: {user?.email}
+          </div>
+        </header>
+
+        <div className="bg-white rounded-xl shadow-sm border p-6 min-h-[500px] print:shadow-none print:border-none">
+          {/* OVERVIEW TAB */}
+          {activeTab === "overview" && (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <div className="bg-blue-50 p-6 rounded-lg border border-blue-100">
+                <h3 className="text-blue-900 font-semibold mb-2">Total Sites</h3>
+                <p className="text-4xl font-bold text-blue-600">{sites.length}</p>
+              </div>
+              <div className="bg-amber-50 p-6 rounded-lg border border-amber-100">
+                <h3 className="text-amber-900 font-semibold mb-2">Pending Review</h3>
+                <p className="text-4xl font-bold text-amber-600">
+                  {requisitions.filter((r) => r.status === "PENDING").length}
+                </p>
+              </div>
+              <div className="bg-indigo-50 p-6 rounded-lg border border-indigo-100">
+                <h3 className="text-indigo-900 font-semibold mb-2">Awaiting Admin</h3>
+                <p className="text-4xl font-bold text-indigo-600">
+                  {requisitions.filter((r) => r.status === "PENDING_ADMIN_APPROVAL").length}
+                </p>
+              </div>
+              <div className="bg-emerald-50 p-6 rounded-lg border border-emerald-100">
+                <h3 className="text-emerald-900 font-semibold mb-2">Archived POs</h3>
+                <p className="text-4xl font-bold text-emerald-600">{archivedReqs.length}</p>
+              </div>
+            </div>
+          )}
+
+          {/* REQUISITIONS TAB */}
+          {activeTab === "requisitions" && (
+            <div className="space-y-6">
+              {/* Filters */}
+              <div className="flex flex-wrap gap-4 p-4 bg-slate-50 rounded-lg border items-center">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Status Filter</label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="border rounded px-3 py-1.5 text-sm bg-white"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="PENDING">Pending Officer Review</option>
+                    <option value="PENDING_ADMIN_APPROVAL">Pending Admin Approval</option>
+                    <option value="APPROVED">Admin Approved</option>
+                    <option value="ON_HOLD">On Hold / Issue Reported</option>
+                    <option value="ORDERED">Ordered</option>
+                    <option value="RECEIVED">Received</option>
+                    <option value="REJECTED">Rejected</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Filter by Site</label>
+                  <select
+                    value={siteFilter}
+                    onChange={(e) => setSiteFilter(e.target.value)}
+                    className="border rounded px-3 py-1.5 text-sm bg-white"
+                  >
+                    <option value="">All Construction Sites</option>
+                    {sites.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {site.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Requisitions Table */}
+              {filteredRequisitions.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 border border-dashed rounded-lg">
+                  <p className="text-slate-500">No requisitions found matching the selected filters.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto border rounded-lg">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-100 border-b text-slate-700 font-semibold">
+                      <tr>
+                        <th className="p-3">PO Title</th>
+                        <th className="p-3">Site / Stage</th>
+                        <th className="p-3">Engineer</th>
+                        <th className="p-3">Assigned Admin</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {filteredRequisitions.map((req) => (
+                        <tr key={req.id} className="hover:bg-slate-50">
+                          <td className="p-3">
+                            <p className="font-semibold text-slate-900">{req.title}</p>
+                            {req.issueReport && (
+                              <p className="text-xs text-red-600 font-medium mt-1">
+                                ⚠ Issue: {req.issueReport}
+                              </p>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <p>{req.site?.name}</p>
+                            {req.stage && (
+                              <span className="text-xs text-slate-500">{req.stage.name}</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-slate-600">{req.engineer?.email}</td>
+                          <td className="p-3 text-xs text-slate-600">
+                            {req.assignedAdmin?.email || "Not assigned"}
+                          </td>
+                          <td className="p-3">
+                            <span
+                              className={`px-2 py-1 text-xs font-bold rounded-full ${
+                                req.status === "PENDING"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : req.status === "PENDING_ADMIN_APPROVAL"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : req.status === "APPROVED"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : req.status === "ORDERED"
+                                  ? "bg-purple-100 text-purple-800"
+                                  : req.status === "RECEIVED"
+                                  ? "bg-green-100 text-green-800"
+                                  : req.status === "ON_HOLD"
+                                  ? "bg-orange-100 text-orange-800"
+                                  : "bg-red-100 text-red-800"
+                              }`}
+                            >
+                              {req.status}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right space-x-2">
+                            <button
+                              onClick={() => handleOpenReviewModal(req)}
+                              className="bg-slate-800 hover:bg-slate-900 text-white text-xs px-3 py-1.5 rounded transition-colors"
+                            >
+                              Review & Edit
+                            </button>
+                            <button
+                              onClick={() => openDispatchModal(req)}
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1.5 rounded transition-colors"
+                            >
+                              Send for Approval
+                            </button>
+                            <button
+                              onClick={() => setPrintableReq(req)}
+                              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded transition-colors"
+                            >
+                              Print PO
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ARCHIVE TAB */}
+          {activeTab === "archive" && (
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600">
+                Completed Purchase Orders approved by Admin and marked as received by the Field Engineer.
+              </p>
+              {archivedReqs.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 border border-dashed rounded-lg text-slate-500">
+                  No archived Purchase Orders yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto border rounded-lg">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-100 border-b text-slate-700 font-semibold">
+                      <tr>
+                        <th className="p-3">PO Title</th>
+                        <th className="p-3">Site</th>
+                        <th className="p-3">Engineer</th>
+                        <th className="p-3">Received Date</th>
+                        <th className="p-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {archivedReqs.map((req) => (
+                        <tr key={req.id}>
+                          <td className="p-3 font-semibold">{req.title}</td>
+                          <td className="p-3">{req.site?.name}</td>
+                          <td className="p-3">{req.engineer?.email}</td>
+                          <td className="p-3 text-xs text-slate-500">
+                            {req.receivedByEngineerAt
+                              ? new Date(req.receivedByEngineerAt).toLocaleDateString()
+                              : "Confirmed"}
+                          </td>
+                          <td className="p-3 text-right space-x-2">
+                            <button
+                              onClick={() => setPrintableReq(req)}
+                              className="bg-slate-700 text-white text-xs px-3 py-1.5 rounded"
+                            >
+                              View / Print
+                            </button>
+                            <button
+                              onClick={() => handleUnarchive(req.id)}
+                              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded"
+                            >
+                              Retrieve & Edit
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SITES & STAGE LIMITS TAB */}
+          {activeTab === "sites" && (
+            <div className="space-y-8">
+              {/* 1. Register Site */}
+              <div className="bg-slate-50 p-6 rounded-lg border">
+                <h3 className="text-lg font-semibold mb-4">1. Register New Site</h3>
+                <form onSubmit={handleCreateSite} className="flex gap-4">
+                  <input
+                    type="text"
+                    value={newSiteName}
+                    onChange={(e) => setNewSiteName(e.target.value)}
+                    placeholder="e.g., Site 1 - Skyrise Residence"
+                    className="flex-1 border rounded-md px-4 py-2 bg-white"
+                    disabled={isSubmittingSite}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmittingSite}
+                    className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 font-medium"
+                  >
+                    Add Site
+                  </button>
+                </form>
+              </div>
+
+              {/* 2. Add Stage to Site */}
+              <div className="bg-slate-50 p-6 rounded-lg border">
+                <h3 className="text-lg font-semibold mb-4">2. Add Construction Stage to Site</h3>
+                <form onSubmit={handleCreateStage} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <select
+                    value={stageSiteId}
+                    onChange={(e) => setStageSiteId(e.target.value)}
+                    className="border rounded-md px-4 py-2 bg-white"
+                  >
+                    <option value="">-- Select Site --</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={newStageName}
+                    onChange={(e) => setNewStageName(e.target.value)}
+                    placeholder="e.g., Stage 1 - Substructure"
+                    className="border rounded-md px-4 py-2 bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 font-medium"
+                  >
+                    Add Stage
+                  </button>
+                </form>
+              </div>
+
+              {/* 3. Set Stage Material Quota */}
+              <div className="bg-slate-50 p-6 rounded-lg border">
+                <h3 className="text-lg font-semibold mb-4">
+                  3. Set Stage Material Quota (Quantity Watchdog)
+                </h3>
+                <form onSubmit={handleSetStageLimit} className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                  <select
+                    value={limitStageId}
+                    onChange={(e) => setLimitStageId(e.target.value)}
+                    className="border rounded-md px-3 py-2 bg-white text-sm"
+                  >
+                    <option value="">-- Select Site Stage --</option>
+                    {allStages.map((st: any) => (
+                      <option key={st.id} value={st.id}>
+                        {st.siteName} → {st.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={limitCategoryId}
+                    onChange={(e) => setLimitCategoryId(e.target.value)}
+                    className="border rounded-md px-3 py-2 bg-white text-sm"
+                  >
+                    <option value="">-- Material Category --</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={limitMaxQty}
+                    onChange={(e) => setLimitMaxQty(e.target.value)}
+                    placeholder="Max Qty (e.g. 1)"
+                    className="border rounded-md px-3 py-2 bg-white text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={limitUnit}
+                    onChange={(e) => setLimitUnit(e.target.value)}
+                    placeholder="Unit (e.g. tons)"
+                    className="border rounded-md px-3 py-2 bg-white text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-emerald-600 text-white px-4 py-2 rounded-md hover:bg-emerald-700 font-medium text-sm"
+                  >
+                    Save Quota
+                  </button>
+                </form>
+              </div>
+
+              {/* Active Sites & Stages Overview */}
+              <div>
+                <h3 className="text-lg font-semibold mb-4">Active Sites & Stage Quotas</h3>
+                <div className="space-y-4">
+                  {sites.map((site) => (
+                    <div key={site.id} className="p-4 border rounded-lg space-y-2">
+                      <div className="flex justify-between items-center">
+                        <p className="font-bold text-slate-900">{site.name}</p>
+                        <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full font-medium">
+                          {site.stages?.length || 0} Stages
+                        </span>
+                      </div>
+                      {site.stages?.length > 0 && (
+                        <div className="pl-4 border-l-2 border-slate-200 space-y-2 mt-2">
+                          {site.stages.map((st: any) => (
+                            <div key={st.id} className="text-sm">
+                              <p className="font-semibold text-slate-700">{st.name}</p>
+                              <div className="flex flex-wrap gap-2 mt-1">
+                                {st.limits?.length > 0 ? (
+                                  st.limits.map((lim: any) => (
+                                    <span
+                                      key={lim.id}
+                                      className="text-xs bg-amber-50 border border-amber-200 text-amber-900 px-2.5 py-0.5 rounded"
+                                    >
+                                      {lim.category?.name}: Max {lim.maxQuantity} {lim.unit}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-xs text-slate-400">No limits set</span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* CATEGORIES TAB */}
+          {activeTab === "categories" && (
+            <div className="space-y-8">
+              <div className="bg-slate-50 p-6 rounded-lg border">
+                <h3 className="text-lg font-semibold mb-4">Add Material Category</h3>
+                <form onSubmit={handleCreateCategory} className="flex gap-4">
+                  <input
+                    type="text"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="e.g., Block, Plumbing, Electricity, Cement"
+                    className="flex-1 border rounded-md px-4 py-2 bg-white"
+                    disabled={isSubmittingCategory}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmittingCategory}
+                    className="bg-green-600 text-white px-6 py-2 rounded-md hover:bg-green-700 font-medium"
+                  >
+                    Add Category
+                  </button>
+                </form>
+              </div>
+
+              <ul className="divide-y border rounded-lg">
+                {categories.map((cat) => (
+                  <li key={cat.id} className="p-4 flex justify-between items-center">
+                    <p className="font-semibold text-slate-800">{cat.name}</p>
+                    <span className="text-xs bg-green-100 text-green-800 px-3 py-1 rounded-full font-medium">
+                      Active
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* SUPPLIERS TAB */}
+          {activeTab === "suppliers" && (
+            <div className="space-y-8">
+              <div className="bg-slate-50 p-6 rounded-lg border">
+                <h3 className="text-lg font-semibold mb-4">Register Supplier</h3>
+                <form onSubmit={handleCreateSupplier} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <input
+                    type="text"
+                    value={newSupplierName}
+                    onChange={(e) => setNewSupplierName(e.target.value)}
+                    placeholder="Supplier Name (e.g., Dangote Cement Ltd)"
+                    className="border rounded-md px-4 py-2 bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={newSupplierContact}
+                    onChange={(e) => setNewSupplierContact(e.target.value)}
+                    placeholder="Contact Info / Phone / Address"
+                    className="border rounded-md px-4 py-2 bg-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmittingSupplier}
+                    className="bg-purple-600 text-white px-6 py-2 rounded-md hover:bg-purple-700 font-medium"
+                  >
+                    Add Supplier
+                  </button>
+                </form>
+              </div>
+
+              <ul className="divide-y border rounded-lg">
+                {suppliers.map((sup) => (
+                  <li key={sup.id} className="p-4 flex justify-between items-center">
+                    <div>
+                      <p className="font-semibold text-slate-800">{sup.name}</p>
+                      <p className="text-xs text-slate-500">{sup.contactInfo || "No contact info"}</p>
+                    </div>
+                    <span className="text-xs bg-purple-100 text-purple-800 px-3 py-1 rounded-full font-medium">
+                      Active Supplier
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* ENGINEERS TAB */}
+          {activeTab === "engineers" && (
+            <div className="space-y-8">
+              <div className="bg-white p-6 rounded-xl border shadow-sm mb-6">
+                <h3 className="text-lg font-bold text-slate-900 mb-4">Register New Field Engineer</h3>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const target = e.currentTarget as typeof e.currentTarget & {
+                      email: { value: string };
+                      password: { value: string };
+                    };
+
+                    try {
+                      await api.post("/procurement/engineers", {
+                        email: target.email.value,
+                        password: target.password.value,
+                      });
+                      alert("Engineer account created successfully with a temporary password!");
+                      target.reset();
+                      fetchData();
+                    } catch (err: any) {
+                      alert(err.message || "Failed to create engineer account");
+                    }
+                  }}
+                  className="grid grid-cols-1 md:grid-cols-3 gap-4"
+                >
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    placeholder="engineer@company.com"
+                    className="border rounded-lg px-4 py-2.5 bg-slate-50 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                  />
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    placeholder="Temporary Password"
+                    className="border rounded-lg px-4 py-2.5 bg-slate-50 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-blue-600 text-white px-6 py-2.5 rounded-lg hover:bg-blue-700 font-semibold text-sm transition shadow"
+                  >
+                    Create Engineer Account
+                  </button>
+                </form>
+              </div>
+
+              <div className="bg-slate-50 p-6 rounded-lg border">
+                <h3 className="text-lg font-semibold mb-4">Assign Engineer to Site</h3>
+                <form onSubmit={handleAssignEngineer} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <select
+                    value={selectedEngineerId}
+                    onChange={(e) => setSelectedEngineerId(e.target.value)}
+                    className="border rounded-md px-4 py-2 bg-white"
+                  >
+                    <option value="">-- Choose Engineer --</option>
+                    {engineers.map((eng) => (
+                      <option key={eng.id} value={eng.id}>
+                        {eng.email}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={selectedSiteId}
+                    onChange={(e) => setSelectedSiteId(e.target.value)}
+                    className="border rounded-md px-4 py-2 bg-white"
+                  >
+                    <option value="">-- Choose Site --</option>
+                    {sites.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {site.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="submit"
+                    disabled={isAssigning}
+                    className="bg-purple-600 text-white px-6 py-2 rounded-md hover:bg-purple-700 font-medium"
+                  >
+                    Assign Site
+                  </button>
+                </form>
+              </div>
+
+              <ul className="divide-y border rounded-lg">
+                {engineers.map((eng) => (
+                  <li key={eng.id} className="p-4 flex justify-between items-center">
+                    <div>
+                      <p className="font-semibold text-slate-800">{eng.email}</p>
+                      <div className="flex gap-2 mt-1">
+                        {eng.sites?.map((us: any) => (
+                          <span
+                            key={us.site.id}
+                            className="text-xs bg-purple-100 text-purple-800 px-2 py-0.5 rounded"
+                          >
+                            📍 {us.site.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* HIGHER ADMINS TAB (2 Designated Approvers) */}
+          {activeTab === "admins" && (
+            <div className="space-y-8">
+              <div className="bg-indigo-50 p-6 rounded-xl border border-indigo-100">
+                <h3 className="text-lg font-bold text-slate-900 mb-1">Higher Admin Approvers</h3>
+                <p className="text-xs text-slate-600">
+                  Higher Admins are managed by your company&apos;s admin. You select one of them when sending a reviewed PO for approval.
+                </p>
+              </div>
+
+              <ul className="divide-y border rounded-lg">
+                {admins.map((adm, idx) => (
+                  <li key={adm.id} className="p-4 flex justify-between items-center">
+                    <div>
+                      <p className="font-semibold text-slate-800">{adm.email}</p>
+                      <p className="text-xs text-slate-500">Approver #{idx + 1}</p>
+                    </div>
+                    <span className="text-xs bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full font-semibold">
+                      ROLE_ADMIN
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* REVIEW, ITEM EDITING & NGN PRICING MODAL */}
+      {reviewingReq && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 print:hidden">
+          <div className="bg-white rounded-xl max-w-4xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex justify-between items-start border-b pb-4">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">{reviewingReq.title}</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Site: <strong>{reviewingReq.site?.name}</strong> • Engineer:{" "}
+                  {reviewingReq.engineer?.email}
+                </p>
+              </div>
+              <button
+                onClick={() => setReviewingReq(null)}
+                className="text-slate-400 hover:text-slate-600 font-bold text-xl"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-slate-50 p-3 rounded text-xs text-slate-700">
+              <strong>Purpose of Use:</strong> {reviewingReq.purposeOfUse}
+            </div>
+
+            {/* Supplier & Tax Selection */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Assign Supplier
+                </label>
+                <select
+                  value={selectedSupplierId}
+                  onChange={(e) => setSelectedSupplierId(e.target.value)}
+                  className="w-full border rounded p-2 text-sm bg-white"
+                >
+                  <option value="">-- Choose Supplier --</option>
+                  {suppliers.map((sup) => (
+                    <option key={sup.id} value={sup.id}>
+                      {sup.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Tax Rate (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={taxRate}
+                  onChange={(e) => setTaxRate(parseFloat(e.target.value) || 0)}
+                  className="w-full border rounded p-2 text-sm bg-white"
+                  placeholder="e.g. 7.50"
+                />
+              </div>
+            </div>
+
+            {/* Editable Items & NGN Pricing Table */}
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <h3 className="text-sm font-bold text-slate-800">
+                  Edit Materials, Quantities & Naira (₦) Pricing
+                </h3>
+                <button
+                  type="button"
+                  onClick={handleAddReviewItem}
+                  className="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold px-3 py-1 rounded"
+                >
+                  + Add Material
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {editItems.map((item, idx) => {
+                  const lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
+                  return (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded border text-xs"
+                    >
+                      <select
+                        value={item.categoryId}
+                        onChange={(e) => handleReviewItemChange(idx, "categoryId", e.target.value)}
+                        className="col-span-2 border rounded px-2 py-1 bg-white"
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={item.description}
+                        onChange={(e) => handleReviewItemChange(idx, "description", e.target.value)}
+                        placeholder="Material"
+                        className="col-span-3 border rounded px-2 py-1 bg-white"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.quantity}
+                        onChange={(e) => handleReviewItemChange(idx, "quantity", e.target.value)}
+                        placeholder="Qty"
+                        className="col-span-2 border rounded px-2 py-1 bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={item.unit}
+                        onChange={(e) => handleReviewItemChange(idx, "unit", e.target.value)}
+                        placeholder="Unit"
+                        className="col-span-1 border rounded px-2 py-1 bg-white"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.unitPrice}
+                        onChange={(e) => handleReviewItemChange(idx, "unitPrice", e.target.value)}
+                        placeholder="₦ Price"
+                        className="col-span-2 border rounded px-2 py-1 bg-white"
+                      />
+                      <div className="col-span-1 text-right font-bold">
+                        {formatNGN(lineTotal)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveReviewItem(idx)}
+                        className="col-span-1 text-red-600 font-bold text-center"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Totals Summary (NGN) */}
+            <div className="bg-slate-50 p-4 rounded-lg space-y-1 text-right text-sm">
+              <p className="text-slate-600">
+                Subtotal: <span className="font-bold text-slate-900">{formatNGN(subtotal)}</span>
+              </p>
+              <p className="text-slate-600">
+                Tax ({taxRate}%):{" "}
+                <span className="font-bold text-slate-900">{formatNGN(taxAmount)}</span>
+              </p>
+              <p className="text-lg font-bold text-blue-600">
+                Grand Total: {formatNGN(grandTotal)}
+              </p>
+            </div>
+
+            {/* Workflow Action Buttons */}
+            <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t">
+              <div className="flex gap-2">
+                {reviewingReq.approvalStatus === "APPROVED" && (
+                  <>
+                    <button
+                      onClick={() => handleUpdateStatus(reviewingReq.id, "ORDERED")}
+                      className="bg-purple-600 text-white px-3 py-2 rounded text-xs font-semibold hover:bg-purple-700"
+                    >
+                      Mark as Ordered
+                    </button>
+                    <button
+                      onClick={() => handleUpdateStatus(reviewingReq.id, "ON_HOLD")}
+                      className="bg-orange-600 text-white px-3 py-2 rounded text-xs font-semibold hover:bg-orange-700"
+                    >
+                      Put On Hold
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleSaveReview(false)}
+                  disabled={isSavingReview}
+                  className="bg-blue-600 text-white px-5 py-2 rounded-md font-semibold text-xs hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {isSavingReview ? "Saving..." : "Save Changes & Pricing"}
+                </button>
+                <button
+                  onClick={() => handleSaveReview(true)}
+                  disabled={isSavingReview}
+                  className="bg-indigo-600 text-white px-5 py-2 rounded-md font-semibold text-xs hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Save &amp; Choose Admin for Approval →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FORCED PASSWORD RESET MODAL */}
+      {showPasswordModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[100] print:hidden">
+          <div className="bg-white rounded-2xl max-w-md w-full p-8 space-y-4 shadow-xl text-black">
+            <h2 className="text-2xl font-bold text-center">Secure Your Account</h2>
+            <p className="text-sm text-slate-600 text-center">
+              Please replace your temporary password with a private password to continue.
+            </p>
+            <form onSubmit={handlePasswordUpdate} className="space-y-4">
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password"
+                className="w-full border rounded-lg px-4 py-2.5"
+              />
+              <button
+                type="submit"
+                disabled={isUpdatingPassword}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-semibold disabled:opacity-50"
+              >
+                {isUpdatingPassword ? "Saving..." : "Save New Password"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SELECT ADMIN FOR APPROVAL MODAL */}
+      {dispatchingReq && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 print:hidden">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="text-lg font-bold">Select Approving Admin</h3>
+              <button
+                onClick={() => setDispatchingReq(null)}
+                className="text-slate-400 hover:text-black font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-600">
+              Choose which Higher Admin should review and approve{" "}
+              <strong>{dispatchingReq.title}</strong>:
+            </p>
+
+            {admins.length === 0 ? (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded text-xs">
+                No Higher Admin accounts found. Ask your company admin to add an approver from the
+                Team tab of the admin dashboard.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {admins.map((admin, idx) => (
+                  <label
+                    key={admin.id}
+                    className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer ${
+                      chosenAdminId === admin.id
+                        ? "border-indigo-600 bg-indigo-50"
+                        : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="selectedAdmin"
+                      value={admin.id}
+                      checked={chosenAdminId === admin.id}
+                      onChange={() => setChosenAdminId(admin.id)}
+                    />
+                    <div>
+                      <p className="font-semibold text-sm">{admin.email}</p>
+                      <p className="text-xs text-slate-500">Higher Admin #{idx + 1}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => setDispatchingReq(null)}
+                className="px-4 py-2 rounded text-sm border"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSendToAdmin}
+                disabled={isDispatching || admins.length === 0 || !chosenAdminId}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded text-sm font-semibold disabled:opacity-50"
+              >
+                {isDispatching ? "Sending..." : "Send PO for Approval"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PRINTABLE A4 PURCHASE ORDER MODAL (NGN) */}
+      {printableReq && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 print:p-0 print:static print:bg-white">
+          <div className="bg-white rounded-xl max-w-4xl w-full p-8 space-y-6 max-h-[95vh] overflow-y-auto print:max-h-none print:overflow-visible print:shadow-none print:w-full print:p-0">
+            <div className="flex justify-between items-center border-b pb-4 print:hidden">
+              <h2 className="text-lg font-bold">A4 Purchase Order Document</h2>
+              <div className="space-x-3">
+                <button
+                  onClick={() => window.print()}
+                  className="bg-blue-600 text-white px-4 py-2 rounded text-xs font-bold hover:bg-blue-700"
+                >
+                  🖨️ Print Document / Save PDF
+                </button>
+                <button
+                  onClick={() => setPrintableReq(null)}
+                  className="bg-slate-200 text-slate-700 px-4 py-2 rounded text-xs font-bold hover:bg-slate-300"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="border p-8 rounded-lg space-y-8 bg-white text-slate-900 print:border-none print:p-0">
+              <div className="flex justify-between items-start border-b pb-6">
+                <div>
+                  <h1 className="text-3xl font-extrabold text-blue-900 tracking-tight">UniProcure</h1>
+                  <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold mt-1">
+                    Official Purchase Requisition & Order Form
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-lg font-bold text-slate-800">{printableReq.title}</p>
+                  <p className="text-xs text-slate-500 font-mono">
+                    PO-REF: {printableReq.id.slice(0, 8).toUpperCase()}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Date: {new Date(printableReq.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6 text-sm bg-slate-50 p-4 rounded border">
+                <div>
+                  <p className="text-xs font-bold text-slate-500 uppercase">Site Details</p>
+                  <p className="font-bold text-slate-800 mt-1">{printableReq.site?.name}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Field Engineer: {printableReq.engineer?.email}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-500 uppercase">Supplier Details</p>
+                  <p className="font-bold text-slate-800 mt-1">
+                    {printableReq.supplier?.name || "Unassigned / Pending Officer Review"}
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {printableReq.supplier?.contactInfo || "No contact info attached"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-sm">
+                <p className="text-xs font-bold text-slate-500 uppercase">Purpose of Use</p>
+                <p className="text-slate-800 mt-1 italic bg-slate-50 p-3 rounded border">
+                  "{printableReq.purposeOfUse}"
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase mb-2">
+                  Material Requirements Breakdown (NGN ₦)
+                </p>
+                <table className="w-full text-left text-xs border border-slate-300">
+                  <thead className="bg-slate-100 text-slate-700 uppercase font-semibold">
+                    <tr>
+                      <th className="p-2 border-b border-r">Item Description</th>
+                      <th className="p-2 border-b border-r">Category</th>
+                      <th className="p-2 border-b border-r text-center">Qty</th>
+                      <th className="p-2 border-b border-r text-center">Unit</th>
+                      <th className="p-2 border-b border-r text-right">Unit Price (₦)</th>
+                      <th className="p-2 border-b text-right">Total (₦)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {printableReq.items?.map((item: any) => (
+                      <tr key={item.id}>
+                        <td className="p-2 border-r font-medium">{item.description}</td>
+                        <td className="p-2 border-r text-slate-600">{item.category?.name || "N/A"}</td>
+                        <td className="p-2 border-r text-center">{item.quantity}</td>
+                        <td className="p-2 border-r text-center">{item.unit}</td>
+                        <td className="p-2 border-r text-right font-mono">
+                          {item.unitPrice ? formatNGN(item.unitPrice) : "-"}
+                        </td>
+                        <td className="p-2 text-right font-mono font-bold">
+                          {item.totalPrice ? formatNGN(item.totalPrice) : "-"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-end">
+                <div className="w-72 space-y-1 text-right text-xs">
+                  <div className="flex justify-between py-1 border-b">
+                    <span className="text-slate-600">Subtotal:</span>
+                    <span className="font-bold">
+                      {formatNGN(
+                        printableReq.items?.reduce(
+                          (acc: number, i: any) => acc + (i.totalPrice || 0),
+                          0
+                        )
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b">
+                    <span className="text-slate-600">Tax ({printableReq.tax || 0}%):</span>
+                    <span className="font-bold">
+                      {formatNGN(
+                        printableReq.items?.reduce(
+                          (acc: number, i: any) => acc + (i.totalPrice || 0),
+                          0
+                        ) *
+                          ((printableReq.tax || 0) / 100)
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-2 text-sm border-b-2 border-slate-900">
+                    <span className="font-bold text-slate-900">Grand Total:</span>
+                    <span className="font-bold text-blue-900">
+                      {formatNGN(
+                        printableReq.items?.reduce(
+                          (acc: number, i: any) => acc + (i.totalPrice || 0),
+                          0
+                        ) *
+                          (1 + (printableReq.tax || 0) / 100)
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-12 border-t mt-16">
+                <p className="text-xs font-bold text-slate-500 uppercase mb-8">
+                  Authorizations & Signatures
+                </p>
+                <div className="grid grid-cols-3 gap-8 text-center text-xs">
+                  <div>
+                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <p className="font-bold text-slate-800">Field Engineer Signature</p>
+                    <p className="text-slate-400 text-[10px]">{printableReq.engineer?.email}</p>
+                  </div>
+                  <div>
+                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <p className="font-bold text-slate-800">Procurement Officer</p>
+                    <p className="text-slate-400 text-[10px]">Verification & Pricing</p>
+                  </div>
+                  <div>
+                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <p className="font-bold text-slate-800">Higher Admin Approver</p>
+                    <p className="text-slate-400 text-[10px]">
+                      {printableReq.assignedAdmin?.email || "Final Authorization"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

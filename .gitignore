@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.local
+*.db
+*.tsbuildinfo
+dist
+backend/.agents
+
+.git-nested-backup

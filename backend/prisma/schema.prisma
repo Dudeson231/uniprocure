@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Company {
+  id           String        @id @default(uuid())
+  name         String
+  baseCurrency String        @default("NGN")
+  taxRate      Float         @default(7.50)
+  users        User[]
+  sites        Site[]
+  categories   Category[]
+  suppliers    Supplier[]
+  requisitions Requisition[]
+}
+
+model Role {
+  id          String @id @default(uuid())
+  name        String // ROLE_ADMIN, ROLE_OFFICER, ROLE_ENGINEER
+  permissions String @default("{}")
+  users       User[]
+}
+
+model User {
+  id                     String        @id @default(uuid())
+  email                  String        @unique
+  password               String
+  tenantId               String
+  roleId                 String
+  requiresPasswordChange Boolean       @default(false)
+  company                Company       @relation(fields: [tenantId], references: [id])
+  role                   Role          @relation(fields: [roleId], references: [id])
+  sites                  UserSite[]
+  requisitions           Requisition[] @relation("EngineerRequisitions")
+  assignedApprovals      Requisition[] @relation("AdminApprovals")
+
+  @@index([tenantId])
+}
+
+// --- CORE PROCUREMENT MODELS ---
+
+model Site {
+  id           String        @id @default(uuid())
+  tenantId     String
+  name         String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  company      Company       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users        UserSite[]
+  stages       SiteStage[]
+  requisitions Requisition[]
+
+  @@index([tenantId])
+}
+
+// Maps specific Engineers to specific Sites
+model UserSite {
+  id     String @id @default(uuid())
+  userId String
+  siteId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, siteId])
+}
+
+// Tracks construction stages per site (e.g., "Stage 1 - Foundation")
+model SiteStage {
+  id           String               @id @default(uuid())
+  siteId       String
+  name         String
+  createdAt    DateTime             @default(now())
+
+  site         Site                 @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  limits       StageMaterialLimit[]
+  requisitions Requisition[]
+
+  @@index([siteId])
+}
+
+// Enforces maximum material quantities per stage and category (e.g., max 1 ton of Block)
+model StageMaterialLimit {
+  id          String    @id @default(uuid())
+  stageId     String
+  categoryId  String
+  maxQuantity Float
+  unit        String    @default("tons")
+
+  stage       SiteStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, categoryId])
+}
+
+model Category {
+  id          String               @id @default(uuid())
+  tenantId    String
+  name        String               // e.g., Block, Plumbing, Electricity, Cement
+  
+  company     Company              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items       RequisitionItem[]
+  stageLimits StageMaterialLimit[]
+
+  @@index([tenantId])
+}
+
+model Supplier {
+  id           String        @id @default(uuid())
+  tenantId     String
+  name         String
+  contactInfo  String?
+
+  company      Company       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  requisitions Requisition[]
+
+  @@index([tenantId])
+}
+
+model Requisition {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  title                String    // Auto-generated from category, e.g., "Block PO - Site 1"
+  purposeOfUse         String
+  status               String    @default("PENDING") // PENDING, PENDING_ADMIN_APPROVAL, APPROVED, REJECTED, ORDERED, ON_HOLD, RECEIVED
+  approvalStatus       String    @default("UNASSIGNED") // UNASSIGNED, PENDING_ADMIN, APPROVED, REJECTED
+  tax                  Float     @default(0.0)       // Applied by Procurement Officer
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  engineerId           String
+  siteId               String
+  stageId              String?   // Links PO to a specific SiteStage to track material limits
+  supplierId           String?   // Nullable: Assigned later by Procurement Officer
+  assignedAdminId      String?   // Nullable: Selected by Officer when sending for approval
+
+  // Engineer Reception & Issue Reporting
+  isReceived           Boolean   @default(false)
+  receivedByEngineerAt DateTime?
+  issueReport          String?   // Populated if the Engineer reports a delivery issue
+
+  // PO Archive System
+  isArchived           Boolean   @default(false)
+
+  company              Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  engineer             User              @relation("EngineerRequisitions", fields: [engineerId], references: [id])
+  assignedAdmin        User?             @relation("AdminApprovals", fields: [assignedAdminId], references: [id])
+  site                 Site              @relation(fields: [siteId], references: [id])
+  stage                SiteStage?        @relation(fields: [stageId], references: [id])
+  supplier             Supplier?         @relation(fields: [supplierId], references: [id])
+  items                RequisitionItem[]
+
+  @@index([tenantId])
+  @@index([siteId])
+  @@index([assignedAdminId])
+}
+
+model RequisitionItem {
+  id            String      @id @default(uuid())
+  description   String      // Custom material name coined by Engineer
+  quantity      Float
+  unit          String      // e.g., carton, bottle, tons
+  unitPrice     Float?      // Nullable: Input later by Procurement Officer (in NGN)
+  totalPrice    Float?      // Nullable: Calculated by Procurement Officer (in NGN)
+
+  requisitionId String
+  categoryId    String
+
+  requisition   Requisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  category      Category    @relation(fields: [categoryId], references: [id])
+}

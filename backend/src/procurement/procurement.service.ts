@@ -1,0 +1,612 @@
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export class ProcurementService {
+  constructor(private prisma: PrismaService) {}
+
+  // --- SITES, STAGES & LIMITS ---
+
+  async createSite(tenantId: string, name: string) {
+    return this.prisma.site.create({
+      data: { tenantId, name },
+    });
+  }
+
+  async getSites(tenantId: string, userId?: string, isOfficerOrAdmin = false) {
+    if (isOfficerOrAdmin) {
+      return this.prisma.site.findMany({
+        where: { tenantId },
+        include: {
+          stages: {
+            include: {
+              limits: { include: { category: true } },
+            },
+          },
+        },
+      });
+    }
+    // Engineers only see assigned sites
+    const userSites = await this.prisma.userSite.findMany({
+      where: { userId },
+      include: {
+        site: {
+          include: {
+            stages: {
+              include: {
+                limits: { include: { category: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    return userSites.map((us) => us.site);
+  }
+
+  async assignEngineerToSite(userId: string, siteId: string) {
+    return this.prisma.userSite.upsert({
+      where: { userId_siteId: { userId, siteId } },
+      create: { userId, siteId },
+      update: {},
+    });
+  }
+
+  async createStage(siteId: string, name: string) {
+    return this.prisma.siteStage.create({
+      data: { siteId, name },
+    });
+  }
+
+  async setStageLimit(
+    stageId: string,
+    categoryId: string,
+    maxQuantity: number,
+    unit = 'tons',
+  ) {
+    return this.prisma.stageMaterialLimit.upsert({
+      where: { stageId_categoryId: { stageId, categoryId } },
+      create: { stageId, categoryId, maxQuantity, unit },
+      update: { maxQuantity, unit },
+    });
+  }
+
+  async getStageLimits(stageId: string) {
+    return this.prisma.stageMaterialLimit.findMany({
+      where: { stageId },
+      include: { category: true },
+    });
+  }
+
+  // --- CATEGORIES & SUPPLIERS ---
+
+  async createCategory(tenantId: string, name: string) {
+    return this.prisma.category.create({
+      data: { tenantId, name },
+    });
+  }
+
+  async getCategories(tenantId: string) {
+    return this.prisma.category.findMany({ where: { tenantId } });
+  }
+
+  async createSupplier(tenantId: string, name: string, contactInfo?: string) {
+    return this.prisma.supplier.create({
+      data: { tenantId, name, contactInfo },
+    });
+  }
+
+  async getSuppliers(tenantId: string) {
+    return this.prisma.supplier.findMany({ where: { tenantId } });
+  }
+
+  // --- STAFF DIRECTORY (Engineers & Admins) ---
+
+async createAdmin(tenantId: string, data: { email: string; password: string }) {
+    const existingAdmins = await this.prisma.user.count({
+      where: { tenantId, role: { name: 'ROLE_ADMIN' } },
+    });
+
+    if (existingAdmins >= 2) {
+      throw new BadRequestException('A maximum of 2 Admin accounts is allowed per company.');
+    }
+
+    if (!data.email || !data.password || data.password.length < 6) {
+      throw new BadRequestException('Email and a temporary password (min 6 characters) are required.');
+    }
+    const emailTaken = await this.prisma.user.findUnique({ where: { email: data.email } });
+    if (emailTaken) {
+      throw new BadRequestException('An account with this email already exists.');
+    }
+
+    const bcrypt = require('bcrypt');
+    const hashedPassword = await bcrypt.hash(data.password, 10);
+
+    let adminRole = await this.prisma.role.findFirst({
+      where: { name: 'ROLE_ADMIN' },
+    });
+
+    if (!adminRole) {
+      adminRole = await this.prisma.role.create({
+        data: { name: 'ROLE_ADMIN', permissions: '{}' },
+      });
+    }
+
+    return this.prisma.user.create({
+      data: {
+        email: data.email,
+        password: hashedPassword,
+        tenantId,
+        roleId: adminRole.id,
+        requiresPasswordChange: true,
+      },
+      select: { id: true, email: true, roleId: true },
+    });
+  }
+
+  async getEngineers(tenantId: string) {
+    return this.prisma.user.findMany({
+      where: { tenantId, role: { name: 'ROLE_ENGINEER' } },
+      select: {
+        id: true,
+        email: true,
+        roleId: true,
+        sites: { include: { site: true } },
+      },
+    });
+  }
+
+  async getAdmins(tenantId: string) {
+    return this.prisma.user.findMany({
+      where: { tenantId, role: { name: 'ROLE_ADMIN' } },
+      select: { id: true, email: true, requiresPasswordChange: true },
+      take: 2,
+    });
+  }
+
+  // Admin sets a new temporary password for a teammate (forces change on next login)
+  async resetTempPassword(tenantId: string, adminId: string, userId: string, password: string) {
+    if (!password || password.length < 6) {
+      throw new BadRequestException('Temporary password must be at least 6 characters.');
+    }
+    if (userId === adminId) {
+      throw new BadRequestException('Use the change-password option for your own account.');
+    }
+    const target = await this.prisma.user.findFirst({
+      where: { id: userId, tenantId },
+      include: { role: true },
+    });
+    if (!target || !['ROLE_ADMIN', 'ROLE_OFFICER'].includes(target.role.name)) {
+      throw new BadRequestException('Team member not found.');
+    }
+    const bcrypt = require('bcrypt');
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { password: await bcrypt.hash(password, 10), requiresPasswordChange: true },
+    });
+    return { message: 'Temporary password assigned.' };
+  }
+
+  async createEngineer(tenantId: string, data: any) {
+    const bcrypt = require('bcrypt');
+    const hashedPassword = await bcrypt.hash(data.password, 10);
+
+    let engineerRole = await this.prisma.role.findFirst({
+      where: { name: 'ROLE_ENGINEER' },
+    });
+
+    if (!engineerRole) {
+      engineerRole = await this.prisma.role.create({
+        data: { name: 'ROLE_ENGINEER', permissions: '{}' },
+      });
+    }
+
+    return this.prisma.user.create({
+      data: {
+        email: data.email,
+        password: hashedPassword,
+        tenantId,
+        roleId: engineerRole.id,
+        requiresPasswordChange: true,
+      },
+    });
+  }
+
+  // --- REQUISITION LIFECYCLE ---
+
+  // 1. Engineer creates Requisition (Auto-generated PO title & Stage quota check)
+  async createRequisition(
+    tenantId: string,
+    engineerId: string,
+    data: {
+      siteId: string;
+      stageId?: string;
+      purposeOfUse: string;
+      items: Array<{
+        description: string;
+        quantity: number;
+        unit: string;
+        categoryId: string;
+      }>;
+    },
+  ) {
+    if (!data.items || data.items.length === 0) {
+      throw new BadRequestException('At least one material item is required.');
+    }
+
+    const [firstCategory, site] = await Promise.all([
+      this.prisma.category.findUnique({ where: { id: data.items[0].categoryId } }),
+      this.prisma.site.findUnique({ where: { id: data.siteId } }),
+    ]);
+
+    const categoryPrefix = firstCategory ? firstCategory.name : 'Material';
+    const siteName = site ? site.name : 'Site';
+    const autoTitle = `${categoryPrefix} PO - ${siteName}`;
+
+    // Validate stage quantity limits if a stage is selected
+    if (data.stageId) {
+      for (const item of data.items) {
+        const limitRule = await this.prisma.stageMaterialLimit.findUnique({
+          where: {
+            stageId_categoryId: {
+              stageId: data.stageId,
+              categoryId: item.categoryId,
+            },
+          },
+          include: { category: true },
+        });
+
+        if (limitRule) {
+          const aggregate = await this.prisma.requisitionItem.aggregate({
+            where: {
+              categoryId: item.categoryId,
+              requisition: {
+                stageId: data.stageId,
+                status: { notIn: ['REJECTED'] },
+              },
+            },
+            _sum: { quantity: true },
+          });
+
+          const currentTotal = aggregate._sum.quantity || 0;
+          if (currentTotal + item.quantity > limitRule.maxQuantity) {
+            throw new BadRequestException(
+              `Order exceeds stage limit for ${limitRule.category.name}. Max allowed: ${limitRule.maxQuantity} ${limitRule.unit}, Already ordered: ${currentTotal}, Requested: ${item.quantity}.`,
+            );
+          }
+        }
+      }
+    }
+
+    return this.prisma.requisition.create({
+      data: {
+        tenantId,
+        engineerId,
+        siteId: data.siteId,
+        stageId: data.stageId || null,
+        title: autoTitle,
+        purposeOfUse: data.purposeOfUse,
+        status: 'PENDING',
+        approvalStatus: 'UNASSIGNED',
+        items: {
+          create: data.items.map((item) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unit: item.unit,
+            categoryId: item.categoryId,
+          })),
+        },
+      },
+      include: {
+        items: { include: { category: true } },
+        site: true,
+        stage: true,
+        engineer: { select: { id: true, email: true } },
+      },
+    });
+  }
+
+  // 2. View Requisitions (Filtered by role / parameters)
+  async getRequisitions(
+    tenantId: string,
+    filters?: {
+      siteId?: string;
+      status?: string;
+      categoryId?: string;
+      approvalStatus?: string;
+      assignedAdminId?: string;
+      isArchived?: boolean;
+    },
+  ) {
+    const whereClause: any = { tenantId };
+
+    if (filters?.siteId) whereClause.siteId = filters.siteId;
+    if (filters?.status) whereClause.status = filters.status;
+    if (filters?.approvalStatus) whereClause.approvalStatus = filters.approvalStatus;
+    if (filters?.assignedAdminId) whereClause.assignedAdminId = filters.assignedAdminId;
+    if (typeof filters?.isArchived === 'boolean') {
+      whereClause.isArchived = filters.isArchived;
+    }
+    if (filters?.categoryId) {
+      whereClause.items = { some: { categoryId: filters.categoryId } };
+    }
+
+    return this.prisma.requisition.findMany({
+      where: whereClause,
+      include: {
+        site: true,
+        stage: true,
+        engineer: { select: { id: true, email: true } },
+        assignedAdmin: { select: { id: true, email: true } },
+        supplier: true,
+        items: { include: { category: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // 3. Engineer deletes Pending Requisition
+  async deleteRequisition(requisitionId: string, engineerId: string) {
+    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+    if (req.engineerId !== engineerId) throw new ForbiddenException('Not authorized');
+    if (req.status !== 'PENDING') throw new ForbiddenException('Only pending orders can be deleted');
+
+    return this.prisma.requisition.delete({ where: { id: requisitionId } });
+  }
+
+  // 4. Officer & Admin Review: Add/remove items, adjust quantities, update NGN pricing (2 decimals)
+  async reviewRequisition(
+    requisitionId: string,
+    data: {
+      supplierId?: string;
+      tax?: number;
+      items: Array<{
+        description: string;
+        quantity: number;
+        unit: string;
+        categoryId: string;
+        unitPrice: number;
+      }>;
+    },
+  ) {
+    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+
+    await this.prisma.requisitionItem.deleteMany({
+      where: { requisitionId },
+    });
+
+    const parsedTax = Number((data.tax ?? 0).toFixed(2));
+
+    await this.prisma.requisitionItem.createMany({
+      data: data.items.map((item) => {
+        const uPrice = Number(Number(item.unitPrice || 0).toFixed(2));
+        const total = Number((item.quantity * uPrice).toFixed(2));
+        return {
+          requisitionId,
+          description: item.description,
+          quantity: item.quantity,
+          unit: item.unit,
+          categoryId: item.categoryId,
+          unitPrice: uPrice,
+          totalPrice: total,
+        };
+      }),
+    });
+
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: {
+        supplierId: data.supplierId || null,
+        tax: parsedTax,
+      },
+      include: {
+        items: { include: { category: true } },
+        supplier: true,
+        site: true,
+      },
+    });
+  }
+
+  // 5. Officer sends reviewed PO to one of the two Admins for approval
+  async sendToAdminForApproval(tenantId: string, requisitionId: string, adminId: string) {
+    const admin = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      include: { role: true },
+    });
+
+    if (!admin || admin.role.name !== 'ROLE_ADMIN' || admin.tenantId !== tenantId) {
+      throw new BadRequestException('Selected recipient must be an Admin of your company');
+    }
+
+    const req = await this.prisma.requisition.findFirst({ where: { id: requisitionId, tenantId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: {
+        assignedAdminId: adminId,
+        status: 'PENDING_ADMIN_APPROVAL',
+        approvalStatus: 'PENDING_ADMIN',
+      },
+      include: { assignedAdmin: { select: { id: true, email: true } } },
+    });
+  }
+
+  // 6. Admin approves or rejects PO
+  async adminDecideRequisition(
+    requisitionId: string,
+    adminId: string,
+    decision: 'APPROVED' | 'REJECTED',
+  ) {
+    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+    if (req.assignedAdminId && req.assignedAdminId !== adminId) {
+      throw new ForbiddenException('This PO was assigned to another administrator');
+    }
+
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: {
+        approvalStatus: decision,
+        status: decision === 'APPROVED' ? 'APPROVED' : 'REJECTED',
+      },
+    });
+  }
+
+  // 7. Officer changes operational status (ORDERED, ON_HOLD) — Officer can no longer approve
+  async updateStatus(requisitionId: string, status: string) {
+    if (status === 'APPROVED') {
+      throw new ForbiddenException('Only Higher Admin staff can approve Purchase Orders.');
+    }
+
+    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+
+    if (status === 'ORDERED' && req.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException('Cannot mark order as ORDERED until Admin approves it.');
+    }
+
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: { status },
+    });
+  }
+
+  // 8. Engineer marks approved PO as Received OR reports a delivery issue
+  async engineerReceiveRequisition(
+    requisitionId: string,
+    engineerId: string,
+    data: { isReceived: boolean; issueReport?: string },
+  ) {
+    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+    if (req.engineerId !== engineerId) {
+      throw new ForbiddenException('Only the requesting Engineer can confirm site reception.');
+    }
+    if (req.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException('PO must be approved by Admin before site reception.');
+    }
+
+    if (data.isReceived) {
+      return this.prisma.requisition.update({
+        where: { id: requisitionId },
+        data: {
+          isReceived: true,
+          status: 'RECEIVED',
+          receivedByEngineerAt: new Date(),
+          issueReport: null,
+          isArchived: true, // Moves completed order to Archive
+        },
+      });
+    }
+
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: {
+        isReceived: false,
+        status: 'ON_HOLD',
+        issueReport: data.issueReport || 'Delivery issue reported on site',
+      },
+    });
+  }
+
+  // 9. PO Archive & Retrieval
+  async getArchivedRequisitions(tenantId: string) {
+    return this.prisma.requisition.findMany({
+      where: { tenantId, isArchived: true },
+      include: {
+        site: true,
+        stage: true,
+        engineer: { select: { id: true, email: true } },
+        assignedAdmin: { select: { id: true, email: true } },
+        supplier: true,
+        items: { include: { category: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  async unarchiveRequisition(requisitionId: string) {
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: { isArchived: false },
+    });
+  }
+
+  // 10. Officer Analytics: Material Usage Aggregation
+  async getMaterialUsage(siteId: string, categoryId?: string) {
+    const items = await this.prisma.requisitionItem.findMany({
+      where: {
+        requisition: { siteId, status: 'RECEIVED' },
+        ...(categoryId ? { categoryId } : {}),
+      },
+      include: { requisition: true, category: true },
+    });
+
+    const summary = items.reduce((acc, item) => {
+      const key = item.description.toLowerCase();
+      if (!acc[key]) {
+        acc[key] = { description: item.description, totalQuantity: 0, unit: item.unit };
+      }
+      acc[key].totalQuantity += item.quantity;
+      return acc;
+    }, {} as Record<string, { description: string; totalQuantity: number; unit: string }>);
+
+    return Object.values(summary);
+  }
+  async getOfficers(tenantId: string) {
+    return this.prisma.user.findMany({
+      where: { tenantId, role: { name: 'ROLE_OFFICER' } },
+      select: { id: true, email: true, requiresPasswordChange: true },
+    });
+  }
+
+async createOfficer(tenantId: string, data: { email: string; password: string }) {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
+    if (existing) {
+      throw new BadRequestException('An account with this email already exists.');
+    }
+    if (!data.password || data.password.length < 6) {
+      throw new BadRequestException('Temporary password must be at least 6 characters.');
+    }
+    const officerCount = await this.prisma.user.count({
+      where: { tenantId, role: { name: 'ROLE_OFFICER' } },
+    });
+    if (officerCount >= 1) {
+      throw new BadRequestException('This company already has a Procurement Officer.');
+    }
+
+    const bcrypt = require('bcrypt');
+    const hashedPassword = await bcrypt.hash(data.password, 10);
+
+    let officerRole = await this.prisma.role.findFirst({
+      where: { name: 'ROLE_OFFICER' },
+    });
+
+    if (!officerRole) {
+      officerRole = await this.prisma.role.create({
+        data: { name: 'ROLE_OFFICER', permissions: '{}' },
+      });
+    }
+
+    return this.prisma.user.create({
+      data: {
+        email: data.email,
+        password: hashedPassword,
+        tenantId,
+        roleId: officerRole.id,
+        requiresPasswordChange: true,
+      },
+      select: { id: true, email: true, roleId: true, requiresPasswordChange: true },
+    });
+  }
+}
