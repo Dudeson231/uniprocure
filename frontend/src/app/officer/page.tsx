@@ -45,6 +45,7 @@ export default function OfficerDashboard() {
 
   // Category & Supplier States
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryDescription, setNewCategoryDescription] = useState("");
   const [isSubmittingCategory, setIsSubmittingCategory] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
   const [newSupplierContact, setNewSupplierContact] = useState("");
@@ -200,9 +201,13 @@ export default function OfficerDashboard() {
     if (!newCategoryName.trim()) return;
     setIsSubmittingCategory(true);
     try {
-      const newCat = await api.post("/procurement/categories", { name: newCategoryName });
+      const newCat = await api.post("/procurement/categories", {
+        name: newCategoryName,
+        description: newCategoryDescription,
+      });
       setCategories([...categories, newCat]);
       setNewCategoryName("");
+      setNewCategoryDescription("");
     } catch {
       alert("Failed to create category.");
     } finally {
@@ -262,7 +267,7 @@ export default function OfficerDashboard() {
         description: item.description,
         quantity: item.quantity,
         unit: item.unit,
-        categoryName: item.category?.name || "",
+        categoryId: item.categoryId,
         unitPrice: item.unitPrice || 0,
       }))
     );
@@ -275,7 +280,7 @@ export default function OfficerDashboard() {
         description: "",
         quantity: 1,
         unit: "tons",
-        categoryName: "",
+        categoryId: categories[0]?.id || "",
         unitPrice: 0,
       },
     ]);
@@ -303,7 +308,7 @@ export default function OfficerDashboard() {
         description: item.description,
         quantity: Number(item.quantity),
         unit: item.unit,
-        categoryName: item.categoryName,
+        categoryId: item.categoryId,
         unitPrice: Number(item.unitPrice || 0),
       })),
     };
@@ -874,13 +879,22 @@ export default function OfficerDashboard() {
             <div className="space-y-8">
               <div className="bg-slate-50 p-6 rounded-lg border">
                 <h3 className="text-lg font-semibold mb-4">Add Material Category</h3>
-                <form onSubmit={handleCreateCategory} className="flex gap-4">
+                <form onSubmit={handleCreateCategory} className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <input
                     type="text"
+                    required
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
-                    placeholder="e.g., Block, Plumbing, Electricity, Cement"
-                    className="flex-1 border rounded-md px-4 py-2 bg-white"
+                    placeholder="Material Category (e.g., Block, Cement)"
+                    className="border rounded-md px-4 py-2 bg-white"
+                    disabled={isSubmittingCategory}
+                  />
+                  <input
+                    type="text"
+                    value={newCategoryDescription}
+                    onChange={(e) => setNewCategoryDescription(e.target.value)}
+                    placeholder="Material description (shown to Engineers)"
+                    className="border rounded-md px-4 py-2 bg-white"
                     disabled={isSubmittingCategory}
                   />
                   <button
@@ -895,9 +909,14 @@ export default function OfficerDashboard() {
 
               <ul className="divide-y border rounded-lg">
                 {categories.map((cat) => (
-                  <li key={cat.id} className="p-4 flex justify-between items-center">
-                    <p className="font-semibold text-slate-800">{cat.name}</p>
-                    <span className="text-xs bg-green-100 text-green-800 px-3 py-1 rounded-full font-medium">
+                  <li key={cat.id} className="p-4 flex justify-between items-center gap-4">
+                    <div>
+                      <p className="font-semibold text-slate-800">{cat.name}</p>
+                      {cat.description && (
+                        <p className="text-sm text-slate-500 mt-0.5">{cat.description}</p>
+                      )}
+                    </div>
+                    <span className="text-xs bg-green-100 text-green-800 px-3 py-1 rounded-full font-medium shrink-0">
                       Active
                     </span>
                   </li>
@@ -1174,14 +1193,17 @@ export default function OfficerDashboard() {
                       key={idx}
                       className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded border text-xs"
                     >
-                      <input
-                        type="text"
-                        list="officer-category-suggestions"
-                        value={item.categoryName}
-                        onChange={(e) => handleReviewItemChange(idx, "categoryName", e.target.value)}
-                        placeholder="Category"
+                      <select
+                        value={item.categoryId}
+                        onChange={(e) => handleReviewItemChange(idx, "categoryId", e.target.value)}
                         className="col-span-2 border rounded px-2 py-1 bg-white"
-                      />
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         type="text"
                         value={item.description}
@@ -1225,11 +1247,6 @@ export default function OfficerDashboard() {
                     </div>
                   );
                 })}
-                <datalist id="officer-category-suggestions">
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.name} />
-                  ))}
-                </datalist>
               </div>
             </div>
 

@@ -103,6 +103,7 @@ model Category {
   id          String               @id @default(uuid())
   tenantId    String
   name        String               // e.g., Block, Plumbing, Electricity, Cement
+  description String?
   
   company     Company              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   items       RequisitionItem[]

@@ -75,8 +75,11 @@ export class ProcurementController {
 
   // --- CATEGORIES & SUPPLIERS ---
   @Post('categories')
-  createCategory(@Request() req: any, @Body('name') name: string) {
-    return this.procurementService.createCategory(req.user.tenantId, name);
+  createCategory(
+    @Request() req: any,
+    @Body() body: { name: string; description?: string },
+  ) {
+    return this.procurementService.createCategory(req.user.tenantId, body.name, body.description);
   }
 
   @Get('categories')
