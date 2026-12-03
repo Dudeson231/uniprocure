@@ -557,10 +557,17 @@ export default function EngineerDashboard() {
                   />
                 </div>
 
-                {/* Materials Table */}
+                {/* Materials Table — unlocked once a category is chosen */}
+                {!primaryCategoryLabel ? (
+                  <div className="bg-slate-50 border border-dashed rounded-lg p-5 text-center text-sm text-slate-500">
+                    Select an <strong>LPO Material Category</strong> above (or enter an optional custom category) to fill in the material rows.
+                  </div>
+                ) : (
                 <div className="space-y-4">
                   <div className="flex justify-between items-center border-b pb-2">
-                    <h3 className="text-md font-bold text-slate-700">Requested Material Items</h3>
+                    <h3 className="text-md font-bold text-slate-700">
+                      Requested Material Items — <span className="text-blue-600">{primaryCategoryLabel}</span>
+                    </h3>
                     <button
                       type="button"
                       onClick={handleAddItemRow}
@@ -631,6 +638,7 @@ export default function EngineerDashboard() {
                     </div>
                   ))}
                 </div>
+                )}
 
                 <div className="pt-4 border-t flex justify-end">
                   <button
