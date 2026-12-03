@@ -760,13 +760,21 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     });
   }
 
-  // 8. Engineer marks approved PO as Received OR reports a delivery issue
+  // 8. Engineer marks approved PO as Received (completely or partly) OR reports a delivery issue
   async engineerReceiveRequisition(
     requisitionId: string,
     engineerId: string,
-    data: { isReceived: boolean; issueReport?: string },
+    data: {
+      isReceived?: boolean;
+      isPartlyReceived?: boolean;
+      receivedItems?: Array<{ itemId: string; quantityReceived: number }>;
+      issueReport?: string;
+    },
   ) {
-    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    const req = await this.prisma.requisition.findUnique({
+      where: { id: requisitionId },
+      include: { items: true },
+    });
     if (!req) throw new NotFoundException('Requisition not found');
     if (req.engineerId !== engineerId) {
       throw new ForbiddenException('Only the requesting Engineer can confirm site reception.');
@@ -776,6 +784,14 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     }
 
     if (data.isReceived) {
+      await Promise.all(
+        req.items.map((item) =>
+          this.prisma.requisitionItem.update({
+            where: { id: item.id },
+            data: { receivedQuantity: item.quantity },
+          }),
+        ),
+      );
       return this.prisma.requisition.update({
         where: { id: requisitionId },
         data: {
@@ -784,6 +800,34 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
           receivedByEngineerAt: new Date(),
           issueReport: null,
           isArchived: true, // Moves completed order to Archive
+        },
+      });
+    }
+
+    if (data.isPartlyReceived) {
+      const batch = data.receivedItems || [];
+      if (batch.length === 0) {
+        throw new BadRequestException('Please enter the received quantity for at least one item.');
+      }
+      for (const entry of batch) {
+        const qty = Number(entry.quantityReceived || 0);
+        if (qty <= 0) continue;
+        const existingItem = req.items.find((i) => i.id === entry.itemId);
+        if (!existingItem) continue;
+        const nextReceived = Math.min(
+          existingItem.quantity,
+          Number((existingItem.receivedQuantity + qty).toFixed(2)),
+        );
+        await this.prisma.requisitionItem.update({
+          where: { id: existingItem.id },
+          data: { receivedQuantity: nextReceived },
+        });
+      }
+      return this.prisma.requisition.update({
+        where: { id: requisitionId },
+        data: {
+          isReceived: false,
+          status: 'PARTLY_RECEIVED',
         },
       });
     }

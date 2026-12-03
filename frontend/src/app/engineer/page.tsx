@@ -41,6 +41,10 @@ export default function EngineerDashboard() {
   const [issueText, setIssueText] = useState("");
   const [isSubmittingReception, setIsSubmittingReception] = useState(false);
 
+  // Partly Received Modal State
+  const [partlyModalReq, setPartlyModalReq] = useState<any>(null);
+  const [partlyQuantities, setPartlyQuantities] = useState<Record<string, number>>({});
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<"new" | "history" | "complaints" | "profile">("new");
   const [complaintReqId, setComplaintReqId] = useState("");
@@ -259,10 +263,12 @@ export default function EngineerDashboard() {
       PENDING: "bg-yellow-100 text-yellow-800 border-yellow-300",
       PENDING_ADMIN_APPROVAL: "bg-indigo-100 text-indigo-800 border-indigo-300",
       APPROVED: "bg-blue-100 text-blue-800 border-blue-300",
+      PARTLY_RECEIVED: "bg-teal-100 text-teal-800 border-teal-300",
       ON_HOLD: "bg-orange-100 text-orange-800 border-orange-300",
       ORDERED: "bg-purple-100 text-purple-800 border-purple-300",
       RECEIVED: "bg-green-100 text-green-800 border-green-300",
       REJECTED: "bg-red-100 text-red-800 border-red-300",
+      DELETED: "bg-red-100 text-red-800 border-red-300",
     };
     return (
       <span
@@ -326,6 +332,105 @@ export default function EngineerDashboard() {
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* PARTLY RECEIVED MODAL */}
+      {partlyModalReq && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const receivedItems = (partlyModalReq.items || []).map((it: any) => ({
+                itemId: it.id,
+                quantityReceived: Number(partlyQuantities[it.id] || 0),
+              }));
+              if (!receivedItems.some((r: any) => r.quantityReceived > 0)) {
+                alert("Please enter a received quantity greater than 0 for at least one item.");
+                return;
+              }
+              setIsSubmittingReception(true);
+              try {
+                await api.patch(`/procurement/requisitions/${partlyModalReq.id}/receive`, {
+                  isPartlyReceived: true,
+                  receivedItems,
+                });
+                alert("Partial delivery recorded! You can log more batches or mark as received completely later.");
+                setPartlyModalReq(null);
+                setPartlyQuantities({});
+                fetchDashboardData();
+              } catch (err: any) {
+                alert(err.message || "Failed to record partial reception.");
+              } finally {
+                setIsSubmittingReception(false);
+              }
+            }}
+            className="bg-white rounded-xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-black"
+          >
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="text-lg font-bold text-slate-900">Record Partial Delivery</h3>
+              <button
+                type="button"
+                onClick={() => setPartlyModalReq(null)}
+                className="text-slate-400 hover:text-black font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              Enter the quantity received in this batch for <strong>{partlyModalReq.title}</strong>:
+            </p>
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {(partlyModalReq.items || []).map((item: any) => {
+                const already = Number(item.receivedQuantity || 0);
+                const remaining = Math.max(0, Number(item.quantity) - already);
+                return (
+                  <div key={item.id} className="bg-slate-50 border rounded-lg p-3 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-bold text-slate-900">{item.description}</span>
+                      <span className="text-slate-500">
+                        Received: {already} / {item.quantity} {item.unit}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        max={remaining}
+                        step="any"
+                        value={partlyQuantities[item.id] ?? ""}
+                        onChange={(e) =>
+                          setPartlyQuantities({
+                            ...partlyQuantities,
+                            [item.id]: parseFloat(e.target.value) || 0,
+                          })
+                        }
+                        placeholder={`Qty received now (max ${remaining})`}
+                        className="w-full border rounded px-3 py-1.5 text-sm bg-white"
+                      />
+                      <span className="text-xs text-slate-600 shrink-0">{item.unit}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPartlyModalReq(null)}
+                className="px-4 py-2 border rounded text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingReception}
+                className="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 rounded text-sm font-semibold disabled:opacity-50"
+              >
+                {isSubmittingReception ? "Saving..." : "Save Partial Delivery"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -733,7 +838,10 @@ export default function EngineerDashboard() {
                   const canConfirmDelivery =
                     req.approvalStatus === "APPROVED" &&
                     !req.isReceived &&
-                    (req.status === "APPROVED" || req.status === "ORDERED" || req.status === "ON_HOLD");
+                    (req.status === "APPROVED" ||
+                      req.status === "ORDERED" ||
+                      req.status === "PARTLY_RECEIVED" ||
+                      req.status === "ON_HOLD");
 
                   return (
                     <div
@@ -769,13 +877,25 @@ export default function EngineerDashboard() {
                           )}
 
                           {canConfirmDelivery && (
-                            <button
-                              onClick={() => handleConfirmReceived(req.id)}
-                              disabled={isSubmittingReception}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
-                            >
-                              ✓ Materials Received
-                            </button>
+                            <>
+                              <button
+                                onClick={() => {
+                                  setPartlyModalReq(req);
+                                  setPartlyQuantities({});
+                                }}
+                                disabled={isSubmittingReception}
+                                className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
+                              >
+                                📦 Mark Partly Received
+                              </button>
+                              <button
+                                onClick={() => handleConfirmReceived(req.id)}
+                                disabled={isSubmittingReception}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
+                              >
+                                ✓ Received Completely
+                              </button>
+                            </>
                           )}
 
                           {req.approvalStatus === "APPROVED" && (
@@ -823,6 +943,7 @@ export default function EngineerDashboard() {
                             <th className="py-1">Material</th>
                             <th className="py-1">Category</th>
                             <th className="py-1">Quantity</th>
+                            <th className="py-1">Received</th>
                             <th className="py-1">Unit</th>
                           </tr>
                         </thead>
@@ -832,6 +953,9 @@ export default function EngineerDashboard() {
                               <td className="py-1.5 font-medium">{item.description}</td>
                               <td className="py-1.5">{item.category?.name || "General"}</td>
                               <td className="py-1.5">{item.quantity}</td>
+                              <td className="py-1.5 text-teal-700 font-medium">
+                                {item.receivedQuantity || 0} / {item.quantity}
+                              </td>
                               <td className="py-1.5">{item.unit}</td>
                             </tr>
                           ))}

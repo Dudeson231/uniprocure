@@ -600,6 +600,8 @@ export default function OfficerDashboard() {
                                   ? "bg-blue-100 text-blue-800"
                                   : req.status === "ORDERED"
                                   ? "bg-purple-100 text-purple-800"
+                                  : req.status === "PARTLY_RECEIVED"
+                                  ? "bg-teal-100 text-teal-800"
                                   : req.status === "RECEIVED"
                                   ? "bg-green-100 text-green-800"
                                   : req.status === "ON_HOLD"

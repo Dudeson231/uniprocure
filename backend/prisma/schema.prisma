@@ -174,10 +174,11 @@ model Requisition {
 }
 
 model RequisitionItem {
-  id            String      @id @default(uuid())
-  description   String      // Custom material name coined by Engineer
-  quantity      Float
-  unit          String      // e.g., carton, bottle, tons
+  id               String      @id @default(uuid())
+  description      String      // Custom material name coined by Engineer
+  quantity         Float
+  receivedQuantity Float       @default(0)
+  unit             String      // e.g., carton, bottle, tons
   unitPrice     Float?      // Nullable: Input later by Procurement Officer (in NGN)
   totalPrice    Float?      // Nullable: Calculated by Procurement Officer (in NGN)
 

@@ -248,12 +248,18 @@ export class ProcurementController {
     return this.procurementService.updateStatus(id, status);
   }
 
-  // Engineer confirms site reception or reports an issue
+  // Engineer confirms site reception (complete or partial) or reports an issue
   @Patch('requisitions/:id/receive')
   engineerReceive(
     @Param('id') id: string,
     @Request() req: any,
-    @Body() body: { isReceived: boolean; issueReport?: string },
+    @Body()
+    body: {
+      isReceived?: boolean;
+      isPartlyReceived?: boolean;
+      receivedItems?: Array<{ itemId: string; quantityReceived: number }>;
+      issueReport?: string;
+    },
   ) {
     return this.procurementService.engineerReceiveRequisition(id, req.user.sub, body);
   }
