@@ -52,8 +52,9 @@ export default function AdminDashboard() {
   const [rejectingReq, setRejectingReq] = useState<any>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
-  // Officer-edited PO popup alerts
+  // Officer-edited PO notifications
   const [officerEditedAlerts, setOfficerEditedAlerts] = useState<any[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -276,12 +277,92 @@ export default function AdminDashboard() {
           <h1 className="text-xl font-bold tracking-tight">UniProcure — Higher Admin Portal</h1>
           <p className="text-xs text-slate-400">{user?.email}</p>
         </div>
-       <button
-          onClick={handleLogout}
-          className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded text-sm font-medium"
-        >
-          Logout
-        </button>
+        <div className="flex items-center gap-3 relative">
+          <button
+            type="button"
+            onClick={() => setShowNotifications((prev) => !prev)}
+            className="relative bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5"
+            title="Notifications"
+          >
+            <span>🔔</span>
+            <span className="hidden sm:inline">Notifications</span>
+            {officerEditedAlerts.length > 0 && (
+              <span className="bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none">
+                {officerEditedAlerts.length}
+              </span>
+            )}
+          </button>
+
+          {showNotifications && (
+            <div className="absolute right-0 top-12 w-96 max-w-[90vw] bg-white text-slate-900 rounded-xl shadow-2xl border z-50 p-4 space-y-3">
+              <div className="flex justify-between items-center border-b pb-2">
+                <h3 className="font-bold text-sm">Notifications</h3>
+                {officerEditedAlerts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await Promise.all(
+                          officerEditedAlerts.map((req) =>
+                            api.patch(
+                              `/procurement/requisitions/${req.id}/acknowledge-admin-notice`,
+                              {}
+                            )
+                          )
+                        );
+                      } catch {
+                        // ignore
+                      }
+                      setOfficerEditedAlerts([]);
+                      setShowNotifications(false);
+                      fetchData();
+                    }}
+                    className="text-xs text-indigo-600 hover:underline font-semibold"
+                  >
+                    Mark all as read
+                  </button>
+                )}
+              </div>
+
+              {officerEditedAlerts.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">
+                  No new PO change notifications.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {officerEditedAlerts.map((req) => (
+                    <button
+                      key={req.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(req.wasUnarchived ? "archiveEdited" : "pending");
+                        setShowNotifications(false);
+                      }}
+                      className="w-full text-left bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg p-3 space-y-1 transition-colors"
+                    >
+                      <div className="flex justify-between items-center gap-2">
+                        <p className="font-bold text-xs text-slate-900">{req.title}</p>
+                        {req.wasUnarchived && (
+                          <span className="text-[10px] bg-indigo-200 text-indigo-900 px-1.5 py-0.5 rounded font-semibold">
+                            Archive Edited
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-indigo-800">{req.adminChangeNotice}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            onClick={handleLogout}
+            className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded text-sm font-medium"
+          >
+            Logout
+          </button>
+        </div>
       </header>
 
       <main className="max-w-6xl mx-auto p-6 space-y-6">
@@ -976,60 +1057,6 @@ export default function AdminDashboard() {
               </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* OFFICER EDITED PO POPUP */}
-      {officerEditedAlerts.length > 0 && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90]">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-3 border-b pb-3">
-              <span className="text-2xl">🔔</span>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  PO Edited by Procurement Officer
-                </h3>
-                <p className="text-xs text-slate-500">
-                  The following Purchase Order(s) have changes awaiting your review:
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3 max-h-64 overflow-y-auto">
-              {officerEditedAlerts.map((req) => (
-                <div
-                  key={req.id}
-                  className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-sm space-y-1"
-                >
-                  <p className="font-bold text-slate-900">{req.title}</p>
-                  <p className="text-xs text-indigo-800 font-medium">
-                    {req.adminChangeNotice}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                onClick={async () => {
-                  try {
-                    await Promise.all(
-                      officerEditedAlerts.map((req) =>
-                        api.patch(`/procurement/requisitions/${req.id}/acknowledge-admin-notice`, {})
-                      )
-                    );
-                  } catch {
-                    // ignore
-                  }
-                  setOfficerEditedAlerts([]);
-                  fetchData();
-                }}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
-              >
-                Got it
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
