@@ -189,6 +189,12 @@ export class ProcurementController {
     return this.procurementService.acknowledgeOfficerNotice(req.user.tenantId, id);
   }
 
+  // Admin acknowledges Officer-edit notification popup
+  @Patch('requisitions/:id/acknowledge-admin-notice')
+  acknowledgeAdminNotice(@Request() req: any, @Param('id') id: string) {
+    return this.procurementService.acknowledgeAdminNotice(req.user.tenantId, id);
+  }
+
   // Officer sends PO to 1 of 2 Admins for approval
   @Patch('requisitions/:id/send-approval')
   sendToAdmin(@Request() req: any, @Param('id') id: string, @Body('adminId') adminId: string) {

@@ -52,6 +52,9 @@ export default function AdminDashboard() {
   const [rejectingReq, setRejectingReq] = useState<any>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
+  // Officer-edited PO popup alerts
+  const [officerEditedAlerts, setOfficerEditedAlerts] = useState<any[]>([]);
+
   useEffect(() => {
     setMounted(true);
     if (!token) {
@@ -87,6 +90,14 @@ export default function AdminDashboard() {
       setArchivedReqs(archiveData);
       setCategories(catsData);
       setSuppliers(supsData);
+
+      const editedForAdmin = (reqsData || []).filter(
+        (r: any) =>
+          Boolean(r.adminChangeNotice) &&
+          r.approvalStatus === "PENDING_ADMIN" &&
+          (!r.assignedAdminId || r.assignedAdminId === user?.id)
+      );
+      setOfficerEditedAlerts(editedForAdmin);
     } catch (error) {
       console.error("Failed to fetch admin dashboard data", error);
     }
@@ -373,6 +384,11 @@ export default function AdminDashboard() {
                         {req.engineer?.email}
                       </p>
                       <p className="text-sm text-slate-500">Purpose: {req.purposeOfUse}</p>
+                      {req.adminChangeNotice && (
+                        <p className="text-xs text-indigo-800 bg-indigo-50 border border-indigo-200 rounded px-2.5 py-1 font-medium inline-block">
+                          🔔 {req.adminChangeNotice}
+                        </p>
+                      )}
                       <p className="text-sm font-semibold text-emerald-700 pt-1">
                         Total (incl. {req.tax}% tax): {formatNGN(total)}
                       </p>
@@ -437,6 +453,11 @@ export default function AdminDashboard() {
                         {req.engineer?.name || req.engineer?.email}
                       </p>
                       <p className="text-sm text-slate-500">Purpose: {req.purposeOfUse}</p>
+                      {req.adminChangeNotice && (
+                        <p className="text-xs text-indigo-800 bg-indigo-50 border border-indigo-200 rounded px-2.5 py-1 font-medium inline-block">
+                          🔔 {req.adminChangeNotice}
+                        </p>
+                      )}
                       <p className="text-sm font-semibold text-emerald-700 pt-1">
                         Total (incl. {req.tax}% tax): {formatNGN(total)}
                       </p>
@@ -955,6 +976,60 @@ export default function AdminDashboard() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* OFFICER EDITED PO POPUP */}
+      {officerEditedAlerts.length > 0 && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90]">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3 border-b pb-3">
+              <span className="text-2xl">🔔</span>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  PO Edited by Procurement Officer
+                </h3>
+                <p className="text-xs text-slate-500">
+                  The following Purchase Order(s) have changes awaiting your review:
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {officerEditedAlerts.map((req) => (
+                <div
+                  key={req.id}
+                  className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-sm space-y-1"
+                >
+                  <p className="font-bold text-slate-900">{req.title}</p>
+                  <p className="text-xs text-indigo-800 font-medium">
+                    {req.adminChangeNotice}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={async () => {
+                  try {
+                    await Promise.all(
+                      officerEditedAlerts.map((req) =>
+                        api.patch(`/procurement/requisitions/${req.id}/acknowledge-admin-notice`, {})
+                      )
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  setOfficerEditedAlerts([]);
+                  fetchData();
+                }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

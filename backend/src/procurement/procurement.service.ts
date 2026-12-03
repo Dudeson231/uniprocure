@@ -529,6 +529,43 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       }
     }
 
+    // Detect if Officer made any changes (for Admin notification)
+    let adminChangeNotice = req.adminChangeNotice;
+    if (reviewerRole !== 'ROLE_ADMIN') {
+      const newSupplierId = data.supplierId || null;
+      const parsedTaxCheck = Number((data.tax ?? 0).toFixed(2));
+      const changes: string[] = [];
+      if (newSupplierId !== req.supplierId) changes.push('Supplier');
+      if (Number(req.tax || 0) !== parsedTaxCheck) changes.push('Tax Rate');
+
+      if (req.items.length !== resolvedItems.length) {
+        changes.push('Line Items');
+      } else {
+        const qtyChanged = req.items.some(
+          (oldIt, idx) => Number(oldIt.quantity) !== Number(resolvedItems[idx]?.quantity),
+        );
+        const priceChanged = req.items.some(
+          (oldIt, idx) =>
+            Number(oldIt.unitPrice || 0) !== Number(resolvedItems[idx]?.unitPrice || 0),
+        );
+        const detailsChanged = req.items.some((oldIt, idx) => {
+          const nw = resolvedItems[idx];
+          return (
+            oldIt.description !== nw.description ||
+            oldIt.unit !== nw.unit ||
+            oldIt.categoryId !== nw.categoryId
+          );
+        });
+        if (qtyChanged) changes.push('Quantity');
+        if (priceChanged) changes.push('Unit Price');
+        if (detailsChanged) changes.push('Item Details');
+      }
+
+      if (changes.length > 0) {
+        adminChangeNotice = `Procurement Officer updated: ${changes.join(', ')}.`;
+      }
+    }
+
     await this.prisma.requisitionItem.deleteMany({
       where: { requisitionId },
     });
@@ -548,6 +585,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         tax: parsedTax,
         engineerChangeNotice,
         officerChangeNotice,
+        adminChangeNotice,
         ...(reviewerRole === 'ROLE_OFFICER' && req.wasUnarchived
           ? { approvalStatus: 'PENDING_ADMIN' }
           : {}),
@@ -566,6 +604,15 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     return this.prisma.requisition.update({
       where: { id: requisitionId },
       data: { officerChangeNotice: null },
+    });
+  }
+
+  async acknowledgeAdminNotice(tenantId: string, requisitionId: string) {
+    const req = await this.prisma.requisition.findFirst({ where: { id: requisitionId, tenantId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: { adminChangeNotice: null },
     });
   }
 

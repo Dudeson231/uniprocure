@@ -153,6 +153,7 @@ model Requisition {
   rejectionReason      String?
   engineerChangeNotice String?
   officerChangeNotice  String?
+  adminChangeNotice    String?
 
   company              Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   engineer             User              @relation("EngineerRequisitions", fields: [engineerId], references: [id])
