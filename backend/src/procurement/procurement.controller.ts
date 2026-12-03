@@ -21,8 +21,21 @@ export class ProcurementController {
 
   // --- SITES & STAGES ---
   @Post('sites')
-  createSite(@Request() req: any, @Body('name') name: string) {
-    return this.procurementService.createSite(req.user.tenantId, name);
+  createSite(
+    @Request() req: any,
+    @Body('name') name: string,
+    @Body('usesStages') usesStages?: boolean,
+  ) {
+    return this.procurementService.createSite(req.user.tenantId, name, Boolean(usesStages));
+  }
+
+  @Patch('sites/:siteId')
+  updateSite(
+    @Request() req: any,
+    @Param('siteId') siteId: string,
+    @Body('usesStages') usesStages: boolean,
+  ) {
+    return this.procurementService.updateSiteUsesStages(req.user.tenantId, siteId, Boolean(usesStages));
   }
 
   @Get('sites')

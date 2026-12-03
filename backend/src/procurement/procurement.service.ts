@@ -12,9 +12,18 @@ export class ProcurementService {
 
   // --- SITES, STAGES & LIMITS ---
 
-  async createSite(tenantId: string, name: string) {
+  async createSite(tenantId: string, name: string, usesStages = false) {
     return this.prisma.site.create({
-      data: { tenantId, name },
+      data: { tenantId, name, usesStages },
+    });
+  }
+
+  async updateSiteUsesStages(tenantId: string, siteId: string, usesStages: boolean) {
+    const site = await this.prisma.site.findFirst({ where: { id: siteId, tenantId } });
+    if (!site) throw new NotFoundException('Site not found');
+    return this.prisma.site.update({
+      where: { id: siteId },
+      data: { usesStages },
     });
   }
 

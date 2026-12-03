@@ -34,6 +34,7 @@ export default function OfficerDashboard() {
 
   // Site, Stage & Limit Form States
   const [newSiteName, setNewSiteName] = useState("");
+  const [newSiteUsesStages, setNewSiteUsesStages] = useState(false);
   const [isSubmittingSite, setIsSubmittingSite] = useState(false);
   const [stageSiteId, setStageSiteId] = useState("");
   const [newStageName, setNewStageName] = useState("");
@@ -149,8 +150,12 @@ export default function OfficerDashboard() {
     if (!newSiteName.trim()) return;
     setIsSubmittingSite(true);
     try {
-      await api.post("/procurement/sites", { name: newSiteName });
+      await api.post("/procurement/sites", {
+        name: newSiteName,
+        usesStages: newSiteUsesStages,
+      });
       setNewSiteName("");
+      setNewSiteUsesStages(false);
       fetchData();
     } catch {
       alert("Failed to create site.");
@@ -654,31 +659,63 @@ export default function OfficerDashboard() {
           )}
 
           {/* SITES & STAGE LIMITS TAB */}
-          {activeTab === "sites" && (
+          {activeTab === "sites" && (() => {
+            const stagedSites = sites.filter((s) => s.usesStages || (s.stages && s.stages.length > 0));
+            const showStageSteps = newSiteUsesStages || stagedSites.length > 0;
+            return (
             <div className="space-y-8">
               {/* 1. Register Site */}
-              <div className="bg-slate-50 p-6 rounded-lg border">
-                <h3 className="text-lg font-semibold mb-4">1. Register New Site</h3>
-                <form onSubmit={handleCreateSite} className="flex gap-4">
-                  <input
-                    type="text"
-                    value={newSiteName}
-                    onChange={(e) => setNewSiteName(e.target.value)}
-                    placeholder="e.g., Site 1 - Skyrise Residence"
-                    className="flex-1 border rounded-md px-4 py-2 bg-white"
-                    disabled={isSubmittingSite}
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSubmittingSite}
-                    className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 font-medium"
-                  >
-                    Add Site
-                  </button>
+              <div className="bg-slate-50 p-6 rounded-lg border space-y-4">
+                <h3 className="text-lg font-semibold">1. Register New Site</h3>
+                <form onSubmit={handleCreateSite} className="space-y-4">
+                  <div className="flex gap-4">
+                    <input
+                      type="text"
+                      value={newSiteName}
+                      onChange={(e) => setNewSiteName(e.target.value)}
+                      placeholder="e.g., Site 1 - Skyrise Residence"
+                      className="flex-1 border rounded-md px-4 py-2 bg-white"
+                      disabled={isSubmittingSite}
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSubmittingSite}
+                      className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 font-medium"
+                    >
+                      Add Site
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <span className="text-sm font-medium text-slate-700">
+                      Does this site use stages for materials?
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <label className="inline-flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="usesStages"
+                          checked={!newSiteUsesStages}
+                          onChange={() => setNewSiteUsesStages(false)}
+                        />
+                        No
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="usesStages"
+                          checked={newSiteUsesStages}
+                          onChange={() => setNewSiteUsesStages(true)}
+                        />
+                        Yes
+                      </label>
+                    </div>
+                  </div>
                 </form>
               </div>
 
-              {/* 2. Add Stage to Site */}
+              {/* 2. Add Stage to Site (only shown when stages are used) */}
+              {showStageSteps && (
               <div className="bg-slate-50 p-6 rounded-lg border">
                 <h3 className="text-lg font-semibold mb-4">2. Add Construction Stage to Site</h3>
                 <form onSubmit={handleCreateStage} className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -688,7 +725,7 @@ export default function OfficerDashboard() {
                     className="border rounded-md px-4 py-2 bg-white"
                   >
                     <option value="">-- Select Site --</option>
-                    {sites.map((s) => (
+                    {stagedSites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
                       </option>
@@ -709,8 +746,10 @@ export default function OfficerDashboard() {
                   </button>
                 </form>
               </div>
+              )}
 
-              {/* 3. Set Stage Material Quota */}
+              {/* 3. Set Stage Material Quota (only shown when stages are used) */}
+              {showStageSteps && (
               <div className="bg-slate-50 p-6 rounded-lg border">
                 <h3 className="text-lg font-semibold mb-4">
                   3. Set Stage Material Quota (Quantity Watchdog)
@@ -763,6 +802,7 @@ export default function OfficerDashboard() {
                   </button>
                 </form>
               </div>
+              )}
 
               {/* Active Sites & Stages Overview */}
               <div>
@@ -770,11 +810,33 @@ export default function OfficerDashboard() {
                 <div className="space-y-4">
                   {sites.map((site) => (
                     <div key={site.id} className="p-4 border rounded-lg space-y-2">
-                      <div className="flex justify-between items-center">
+                      <div className="flex justify-between items-center gap-2">
                         <p className="font-bold text-slate-900">{site.name}</p>
-                        <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full font-medium">
-                          {site.stages?.length || 0} Stages
-                        </span>
+                        {site.usesStages || (site.stages && site.stages.length > 0) ? (
+                          <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full font-medium">
+                            {site.stages?.length || 0} Stages
+                          </span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-medium">
+                              No stages
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api.patch(`/procurement/sites/${site.id}`, { usesStages: true });
+                                  fetchData();
+                                } catch {
+                                  alert("Failed to enable stages.");
+                                }
+                              }}
+                              className="text-xs text-blue-600 hover:underline font-medium"
+                            >
+                              Enable stages
+                            </button>
+                          </div>
+                        )}
                       </div>
                       {site.stages?.length > 0 && (
                         <div className="pl-4 border-l-2 border-slate-200 space-y-2 mt-2">
@@ -804,7 +866,8 @@ export default function OfficerDashboard() {
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* CATEGORIES TAB */}
           {activeTab === "categories" && (

@@ -421,6 +421,7 @@ export default function EngineerDashboard() {
                     </select>
                   </div>
 
+                  {(!selectedSite || selectedSite.usesStages || availableStages.length > 0) && (
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                       Construction Stage (Optional Quota Tracking)
@@ -443,6 +444,7 @@ export default function EngineerDashboard() {
                       ))}
                     </select>
                   </div>
+                  )}
                 </div>
 
                 {/* Stage Material Quota Counter Banner */}
