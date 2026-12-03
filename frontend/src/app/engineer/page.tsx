@@ -9,8 +9,6 @@ interface RequisitionItemInput {
   description: string;
   quantity: number;
   unit: string;
-  categoryId: string;
-  categoryName: string;
 }
 
 export default function EngineerDashboard() {
@@ -31,9 +29,11 @@ export default function EngineerDashboard() {
   // Form state (Document title removed — auto-generated from category + site)
   const [selectedSiteId, setSelectedSiteId] = useState("");
   const [selectedStageId, setSelectedStageId] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [customCategoryName, setCustomCategoryName] = useState("");
   const [purposeOfUse, setPurposeOfUse] = useState("");
   const [items, setItems] = useState<RequisitionItemInput[]>([
-    { description: "", quantity: 1, unit: "tons", categoryId: "", categoryName: "" },
+    { description: "", quantity: 1, unit: "tons" },
   ]);
 
   // Delivery Issue Reporting Modal State
@@ -106,15 +106,19 @@ export default function EngineerDashboard() {
   const availableStages = selectedSite?.stages || [];
   const selectedStage = availableStages.find((st: any) => st.id === selectedStageId);
 
-  const primaryCategory = categories.find((c) => c.id === items[0]?.categoryId);
-  const primaryCategoryLabel =
-    primaryCategory?.name || items[0]?.categoryName?.trim() || "";
+  const isCustomCategory = selectedCategoryId === "__OTHER__";
+  const selectedCategory = isCustomCategory
+    ? null
+    : categories.find((c) => c.id === selectedCategoryId);
+  const primaryCategoryLabel = isCustomCategory
+    ? customCategoryName.trim()
+    : selectedCategory?.name || "";
   const generatedTitlePreview =
     primaryCategoryLabel && selectedSite
       ? `${primaryCategoryLabel} PO - ${selectedSite.name}`
       : primaryCategoryLabel
       ? `${primaryCategoryLabel} PO`
-      : "Select or enter a category and site to auto-generate PO title";
+      : "Select a category and site to auto-generate PO title";
 
   // Calculate cumulative ordered quantity per category for the selected stage
   const getStageUsedQuantity = (stageId: string, categoryId: string) => {
@@ -130,10 +134,7 @@ export default function EngineerDashboard() {
 
   // Dynamic row handling for material items
   const handleAddItemRow = () => {
-    setItems([
-      ...items,
-      { description: "", quantity: 1, unit: "tons", categoryId: categories[0]?.id || "", categoryName: "" },
-    ]);
+    setItems([...items, { description: "", quantity: 1, unit: "tons" }]);
   };
 
   const handleRemoveItemRow = (index: number) => {
@@ -155,13 +156,14 @@ export default function EngineerDashboard() {
       return;
     }
 
+    if (!selectedCategoryId || (isCustomCategory && !customCategoryName.trim())) {
+      alert("Please select a category for this LPO (or choose Optional Category and type its name).");
+      return;
+    }
+
     for (const item of items) {
-      if (
-        !item.description.trim() ||
-        !item.unit.trim() ||
-        (!item.categoryId && !item.categoryName.trim())
-      ) {
-        alert("Please complete all material fields and select a category (or enter a custom one) for every row.");
+      if (!item.description.trim() || !item.unit.trim()) {
+        alert("Please enter the material specification and unit for every row.");
         return;
       }
     }
@@ -172,12 +174,18 @@ export default function EngineerDashboard() {
         siteId: selectedSiteId,
         stageId: selectedStageId || undefined,
         purposeOfUse,
-        items,
+        items: items.map((item) => ({
+          ...item,
+          categoryId: isCustomCategory ? undefined : selectedCategoryId,
+          categoryName: isCustomCategory ? customCategoryName.trim() : undefined,
+        })),
       });
 
       alert(`Requisition "${generatedTitlePreview}" submitted to Officer!`);
       setPurposeOfUse("");
-      setItems([{ description: "", quantity: 1, unit: "tons", categoryId: categories[0]?.id || "", categoryName: "" }]);
+      setSelectedCategoryId("");
+      setCustomCategoryName("");
+      setItems([{ description: "", quantity: 1, unit: "tons" }]);
       setActiveTab("history");
       fetchDashboardData();
     } catch (error: any) {
@@ -483,6 +491,59 @@ export default function EngineerDashboard() {
                   </div>
                 )}
 
+                {/* Single Material Category for this LPO */}
+                <div className="bg-slate-50 border rounded-lg p-4 space-y-2">
+                  <div className="flex flex-wrap justify-between items-center gap-2">
+                    <label className="block text-xs font-bold text-slate-700 uppercase">
+                      LPO Material Category * (One category per LPO)
+                    </label>
+                    <span className="text-xs text-slate-500">
+                      Need another category? Submit a separate LPO for it.
+                    </span>
+                  </div>
+                  <select
+                    value={selectedCategoryId}
+                    onChange={(e) => {
+                      setSelectedCategoryId(e.target.value);
+                      if (e.target.value !== "__OTHER__") {
+                        setCustomCategoryName("");
+                      }
+                    }}
+                    className="w-full border rounded-md p-2.5 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  >
+                    <option value="">-- Select Material Category --</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    <option value="__OTHER__">
+                      + Optional Category (not listed by Officer)
+                    </option>
+                  </select>
+
+                  {selectedCategory?.description && (
+                    <p className="text-xs text-slate-700 bg-blue-50 border border-blue-200 rounded px-3 py-2">
+                      <strong>Officer Notes:</strong> {selectedCategory.description}
+                    </p>
+                  )}
+
+                  {isCustomCategory && (
+                    <div className="pt-1">
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Custom Category Name * (for this LPO only)
+                      </label>
+                      <input
+                        type="text"
+                        value={customCategoryName}
+                        onChange={(e) => setCustomCategoryName(e.target.value)}
+                        placeholder="e.g., Waterproofing, Roofing Sheets, Timber"
+                        className="w-full border border-dashed rounded-md p-2.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     Purpose of Use *
@@ -509,58 +570,12 @@ export default function EngineerDashboard() {
                     </button>
                   </div>
 
-                  {items.map((item, idx) => {
-                    const selectedCat = categories.find((c) => c.id === item.categoryId);
-                    return (
+                  {items.map((item, idx) => (
                     <div
                       key={idx}
                       className="grid grid-cols-12 gap-3 items-end bg-slate-50 p-3 rounded-lg border"
                     >
-                      <div className="col-span-12 md:col-span-3 space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-600">
-                          Category {idx === 0 && "(Sets PO Name)"}
-                        </label>
-                        <select
-                          value={item.categoryId}
-                          onChange={(e) => {
-                            const updated = [...items];
-                            updated[idx] = {
-                              ...updated[idx],
-                              categoryId: e.target.value,
-                              categoryName: e.target.value ? "" : updated[idx].categoryName,
-                            };
-                            setItems(updated);
-                          }}
-                          className="w-full border rounded px-3 py-1.5 text-sm bg-white"
-                        >
-                          <option value="">
-                            {categories.length === 0
-                              ? "-- No Officer categories yet --"
-                              : "-- Select Category --"}
-                          </option>
-                          {categories.map((cat) => (
-                            <option key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </option>
-                          ))}
-                        </select>
-                        {selectedCat?.description && (
-                          <p className="text-xs text-slate-600 bg-blue-50 border border-blue-100 rounded px-2 py-1">
-                            {selectedCat.description}
-                          </p>
-                        )}
-                        {!item.categoryId && (
-                          <input
-                            type="text"
-                            value={item.categoryName}
-                            onChange={(e) => handleItemChange(idx, "categoryName", e.target.value)}
-                            placeholder="Optional: type custom category if missed"
-                            className="w-full border border-dashed rounded px-3 py-1.5 text-xs bg-white"
-                          />
-                        )}
-                      </div>
-
-                      <div className="col-span-12 md:col-span-4">
+                      <div className="col-span-12 md:col-span-6">
                         <label className="block text-xs font-semibold text-slate-600 mb-1">
                           Material Specification *
                         </label>
@@ -568,7 +583,7 @@ export default function EngineerDashboard() {
                           type="text"
                           value={item.description}
                           onChange={(e) => handleItemChange(idx, "description", e.target.value)}
-                          placeholder="e.g., 9-inch Vibrated Hollow Blocks"
+                          placeholder="e.g., Dangote 42.5N 50kg Bag"
                           className="w-full border rounded px-3 py-1.5 text-sm bg-white"
                         />
                       </div>
@@ -589,7 +604,7 @@ export default function EngineerDashboard() {
                         />
                       </div>
 
-                      <div className="col-span-4 md:col-span-2">
+                      <div className="col-span-4 md:col-span-3">
                         <label className="block text-xs font-semibold text-slate-600 mb-1">
                           Unit *
                         </label>
@@ -614,8 +629,7 @@ export default function EngineerDashboard() {
                         )}
                       </div>
                     </div>
-                    );
-                  })}
+                  ))}
                 </div>
 
                 <div className="pt-4 border-t flex justify-end">

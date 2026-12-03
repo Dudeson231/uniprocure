@@ -294,6 +294,13 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       })),
     );
 
+    const uniqueCategories = new Set(resolvedItems.map((i) => i.categoryId));
+    if (uniqueCategories.size > 1) {
+      throw new BadRequestException(
+        'Each LPO can only have one material category. Please submit a separate LPO for other categories.',
+      );
+    }
+
     const [firstCategory, site] = await Promise.all([
       this.prisma.category.findUnique({ where: { id: resolvedItems[0].categoryId } }),
       this.prisma.site.findUnique({ where: { id: data.siteId } }),
