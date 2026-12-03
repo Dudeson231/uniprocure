@@ -2087,8 +2087,8 @@ export default function OfficerDashboard() {
               </div>
             </div>
 
-            <div className="border p-8 rounded-lg space-y-8 bg-white text-slate-900 print:border-none print:p-0">
-              <div className="flex justify-between items-start border-b pb-6">
+            <div className="border p-6 rounded-lg space-y-4 bg-white text-slate-900 print:border-none print:p-0 print:space-y-2.5">
+              <div className="flex justify-between items-start border-b pb-3 print:pb-2">
                 <div>
                   <h1 className="text-3xl font-extrabold text-blue-900 tracking-tight">UniProcure</h1>
                   <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold mt-1">
@@ -2106,58 +2106,58 @@ export default function OfficerDashboard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-6 text-sm bg-slate-50 p-4 rounded border">
+              <div className="grid grid-cols-2 gap-4 text-xs bg-slate-50 p-3 rounded border print:p-2">
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase">Site Details</p>
-                  <p className="font-bold text-slate-800 mt-1">{printableReq.site?.name}</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase">Site Details</p>
+                  <p className="font-bold text-slate-800 mt-0.5">{printableReq.site?.name}</p>
+                  <p className="text-[11px] text-slate-600">
                     Field Engineer: {printableReq.engineer?.name || printableReq.engineer?.email}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase">Supplier Details</p>
-                  <p className="font-bold text-slate-800 mt-1">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase">Supplier Details</p>
+                  <p className="font-bold text-slate-800 mt-0.5">
                     {printableReq.supplier?.name || "Unassigned / Pending Officer Review"}
                   </p>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-[11px] text-slate-600">
                     {printableReq.supplier?.contactInfo || "No contact info attached"}
                   </p>
                 </div>
               </div>
 
-              <div className="text-sm">
-                <p className="text-xs font-bold text-slate-500 uppercase">Purpose of Use</p>
-                <p className="text-slate-800 mt-1 italic bg-slate-50 p-3 rounded border">
+              <div className="text-xs">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Purpose of Use</p>
+                <p className="text-slate-800 mt-0.5 italic bg-slate-50 px-3 py-1.5 rounded border print:py-1">
                   "{printableReq.purposeOfUse}"
                 </p>
               </div>
 
               <div>
-                <p className="text-xs font-bold text-slate-500 uppercase mb-2">
+                <p className="text-[10px] font-bold text-slate-500 uppercase mb-1">
                   Material Requirements Breakdown (NGN ₦)
                 </p>
-                <table className="w-full text-left text-xs border border-slate-300">
+                <table className="w-full text-left text-[11px] print:text-[10px] border border-slate-300">
                   <thead className="bg-slate-100 text-slate-700 uppercase font-semibold">
                     <tr>
-                      <th className="p-2 border-b border-r">Item Description</th>
-                      <th className="p-2 border-b border-r">Category</th>
-                      <th className="p-2 border-b border-r text-center">Qty</th>
-                      <th className="p-2 border-b border-r text-center">Unit</th>
-                      <th className="p-2 border-b border-r text-right">Unit Price (₦)</th>
-                      <th className="p-2 border-b text-right">Total (₦)</th>
+                      <th className="px-2 py-1 print:px-1.5 print:py-0.5 border-b border-r">Item Description</th>
+                      <th className="px-2 py-1 print:px-1.5 print:py-0.5 border-b border-r">Category</th>
+                      <th className="px-2 py-1 print:px-1.5 print:py-0.5 border-b border-r text-center">Qty</th>
+                      <th className="px-2 py-1 print:px-1.5 print:py-0.5 border-b border-r text-center">Unit</th>
+                      <th className="px-2 py-1 print:px-1.5 print:py-0.5 border-b border-r text-right">Unit Price (₦)</th>
+                      <th className="px-2 py-1 print:px-1.5 print:py-0.5 border-b text-right">Total (₦)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {printableReq.items?.map((item: any) => (
-                      <tr key={item.id}>
-                        <td className="p-2 border-r font-medium">{item.description}</td>
-                        <td className="p-2 border-r text-slate-600">{item.category?.name || "N/A"}</td>
-                        <td className="p-2 border-r text-center">{item.quantity}</td>
-                        <td className="p-2 border-r text-center">{item.unit}</td>
-                        <td className="p-2 border-r text-right font-mono">
+                      <tr key={item.id} className="print:leading-tight">
+                        <td className="px-2 py-1 print:px-1.5 print:py-0.5 border-r font-medium">{item.description}</td>
+                        <td className="px-2 py-1 print:px-1.5 print:py-0.5 border-r text-slate-600">{item.category?.name || "N/A"}</td>
+                        <td className="px-2 py-1 print:px-1.5 print:py-0.5 border-r text-center">{item.quantity}</td>
+                        <td className="px-2 py-1 print:px-1.5 print:py-0.5 border-r text-center">{item.unit}</td>
+                        <td className="px-2 py-1 print:px-1.5 print:py-0.5 border-r text-right font-mono">
                           {item.unitPrice ? formatNGN(item.unitPrice) : "-"}
                         </td>
-                        <td className="p-2 text-right font-mono font-bold">
+                        <td className="px-2 py-1 print:px-1.5 print:py-0.5 text-right font-mono font-bold">
                           {item.totalPrice ? formatNGN(item.totalPrice) : "-"}
                         </td>
                       </tr>
@@ -2167,8 +2167,8 @@ export default function OfficerDashboard() {
               </div>
 
               <div className="flex justify-end">
-                <div className="w-72 space-y-1 text-right text-xs">
-                  <div className="flex justify-between py-1 border-b">
+                <div className="w-64 space-y-0.5 text-right text-xs">
+                  <div className="flex justify-between py-0.5 border-b">
                     <span className="text-slate-600">Subtotal:</span>
                     <span className="font-bold">
                       {formatNGN(
@@ -2179,7 +2179,7 @@ export default function OfficerDashboard() {
                       )}
                     </span>
                   </div>
-                  <div className="flex justify-between py-1 border-b">
+                  <div className="flex justify-between py-0.5 border-b">
                     <span className="text-slate-600">Tax ({printableReq.tax || 0}%):</span>
                     <span className="font-bold">
                       {formatNGN(
@@ -2191,7 +2191,7 @@ export default function OfficerDashboard() {
                       )}
                     </span>
                   </div>
-                  <div className="flex justify-between py-2 text-sm border-b-2 border-slate-900">
+                  <div className="flex justify-between py-1 text-sm border-b-2 border-slate-900">
                     <span className="font-bold text-slate-900">Grand Total:</span>
                     <span className="font-bold text-blue-900">
                       {formatNGN(
@@ -2206,13 +2206,17 @@ export default function OfficerDashboard() {
                 </div>
               </div>
 
-              <div className="pt-12 border-t mt-16">
-                <p className="text-xs font-bold text-slate-500 uppercase mb-8">
-                  Authorizations & Signatures
+              <p className="text-[11px] print:text-[10px] text-slate-700 bg-slate-50 border rounded px-3 py-1.5 print:py-1">
+                <strong>Note:</strong> Release of payment takes between 72 hours and 3 weeks after checking the quantity and quality of delivered materials
+              </p>
+
+              <div className="pt-3 border-t mt-3 print:pt-2 print:mt-2 print:break-inside-avoid">
+                <p className="text-[10px] font-bold text-slate-500 uppercase mb-2 print:mb-1">
+                  Authorizations &amp; Signatures
                 </p>
-                <div className="grid grid-cols-3 gap-8 text-center text-xs">
+                <div className="grid grid-cols-3 gap-6 text-center text-xs">
                   <div>
-                    <div className="border-b border-slate-400 h-14 mb-2 flex items-end justify-center pb-1">
+                    <div className="border-b border-slate-400 h-12 print:h-10 mb-1 flex items-end justify-center pb-0.5">
                       {printableReq.assignedAdmin?.eSignature &&
                         (printableReq.approvalStatus === "APPROVED" ||
                           ["APPROVED", "ORDERED", "PARTLY_RECEIVED", "RECEIVED"].includes(
@@ -2221,26 +2225,26 @@ export default function OfficerDashboard() {
                           <img
                             src={printableReq.assignedAdmin.eSignature}
                             alt="Higher Admin E-Signature"
-                            className="max-h-12 object-contain"
+                            className="max-h-11 print:max-h-9 object-contain"
                           />
                         )}
                     </div>
                     <p className="font-bold text-slate-800">Higher Admin</p>
-                    <p className="text-slate-600 text-[11px] font-medium">
+                    <p className="text-slate-600 text-[10px] font-medium">
                       {printableReq.assignedAdmin?.name ||
                         printableReq.assignedAdmin?.email ||
                         "Final Authorization"}
                     </p>
                   </div>
                   <div>
-                    <div className="border-b border-slate-400 h-14 mb-2"></div>
+                    <div className="border-b border-slate-400 h-12 print:h-10 mb-1"></div>
                     <p className="font-bold text-slate-800">Accounting</p>
                     <p className="text-slate-400 text-[10px]">Financial Clearance</p>
                   </div>
                   <div>
-                    <div className="border-b border-slate-400 h-14 mb-2"></div>
+                    <div className="border-b border-slate-400 h-12 print:h-10 mb-1"></div>
                     <p className="font-bold text-slate-800">Procurement Officer</p>
-                    <p className="text-slate-600 text-[11px] font-medium">
+                    <p className="text-slate-600 text-[10px] font-medium">
                       {user?.name || user?.email || "Verification & Pricing"}
                     </p>
                   </div>
