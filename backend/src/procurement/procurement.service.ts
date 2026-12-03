@@ -406,6 +406,8 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
   async reviewRequisition(
     requisitionId: string,
     data: {
+      title?: string;
+      purposeOfUse?: string;
       supplierId?: string;
       tax?: number;
       items: Array<{
@@ -454,6 +456,8 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     return this.prisma.requisition.update({
       where: { id: requisitionId },
       data: {
+        ...(data.title !== undefined && data.title.trim() ? { title: data.title.trim() } : {}),
+        ...(data.purposeOfUse !== undefined ? { purposeOfUse: data.purposeOfUse.trim() } : {}),
         supplierId: data.supplierId || null,
         tax: parsedTax,
       },
@@ -495,6 +499,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     requisitionId: string,
     adminId: string,
     decision: 'APPROVED' | 'REJECTED',
+    reason?: string,
   ) {
     const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
     if (!req) throw new NotFoundException('Requisition not found');
@@ -507,6 +512,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       data: {
         approvalStatus: decision,
         status: decision === 'APPROVED' ? 'APPROVED' : 'REJECTED',
+        rejectionReason: decision === 'REJECTED' ? reason?.trim() || null : null,
       },
     });
   }

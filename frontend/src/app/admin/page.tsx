@@ -37,10 +37,16 @@ export default function AdminDashboard() {
 
   // Admin Edit & Approval Modal state
   const [editingReq, setEditingReq] = useState<any>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPurpose, setEditPurpose] = useState("");
   const [editItems, setEditItems] = useState<any[]>([]);
   const [editSupplierId, setEditSupplierId] = useState("");
   const [editTax, setEditTax] = useState<number>(0);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Reject with optional reason modal state
+  const [rejectingReq, setRejectingReq] = useState<any>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
 
   useEffect(() => {
     setMounted(true);
@@ -108,6 +114,8 @@ export default function AdminDashboard() {
 
   const openEditModal = (req: any) => {
     setEditingReq(req);
+    setEditTitle(req.title || "");
+    setEditPurpose(req.purposeOfUse || "");
     setEditSupplierId(req.supplierId || "");
     setEditTax(req.tax || 0);
     setEditItems(
@@ -150,6 +158,8 @@ export default function AdminDashboard() {
     setIsProcessing(true);
     try {
       await api.patch(`/procurement/requisitions/${editingReq.id}/review`, {
+        title: editTitle,
+        purposeOfUse: editPurpose,
         supplierId: editSupplierId || undefined,
         tax: Number(editTax),
         items: editItems.map((it) => ({
@@ -167,12 +177,23 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleDecision = async (reqId: string, decision: "APPROVED" | "REJECTED") => {
+  const openRejectModal = (req: any) => {
+    setRejectingReq(req);
+    setRejectionReason("");
+  };
+
+  const handleDecision = async (
+    reqId: string,
+    decision: "APPROVED" | "REJECTED",
+    reason?: string
+  ) => {
     setIsProcessing(true);
     try {
       // Save any pending edits first if modal is open
       if (editingReq && editingReq.id === reqId) {
         await api.patch(`/procurement/requisitions/${reqId}/review`, {
+          title: editTitle,
+          purposeOfUse: editPurpose,
           supplierId: editSupplierId || undefined,
           tax: Number(editTax),
           items: editItems.map((it) => ({
@@ -182,9 +203,14 @@ export default function AdminDashboard() {
           })),
         });
       }
-      await api.patch(`/procurement/requisitions/${reqId}/admin-decision`, { decision });
+      await api.patch(`/procurement/requisitions/${reqId}/admin-decision`, {
+        decision,
+        reason,
+      });
       alert(`Purchase Order ${decision}!`);
       setEditingReq(null);
+      setRejectingReq(null);
+      setRejectionReason("");
       fetchData();
     } catch (err: any) {
       alert(err.message || "Failed to submit decision.");
@@ -321,7 +347,7 @@ export default function AdminDashboard() {
                         onClick={() => openEditModal(req)}
                         className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium"
                       >
-                        Review & Edit PO
+                        Edit PO
                       </button>
                       <button
                         onClick={() => handleDecision(req.id, "APPROVED")}
@@ -330,7 +356,7 @@ export default function AdminDashboard() {
                         Approve
                       </button>
                       <button
-                        onClick={() => handleDecision(req.id, "REJECTED")}
+                        onClick={() => openRejectModal(req)}
                         className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
                       >
                         Reject
@@ -364,6 +390,11 @@ export default function AdminDashboard() {
                 <p className="text-sm text-slate-600">
                   Site: {req.site?.name} • Engineer: {req.engineer?.email}
                 </p>
+                {req.rejectionReason && (
+                  <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded text-sm">
+                    <strong>Rejection Reason:</strong> {req.rejectionReason}
+                  </div>
+                )}
                 {req.issueReport && (
                   <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded text-sm">
                     <strong>Delivery Issue Reported by Engineer:</strong> {req.issueReport}
@@ -576,6 +607,28 @@ export default function AdminDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
+                  PO Title
+                </label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
+                  Purpose of Use
+                </label>
+                <input
+                  type="text"
+                  value={editPurpose}
+                  onChange={(e) => setEditPurpose(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
                   Supplier
                 </label>
                 <select
@@ -687,7 +740,7 @@ export default function AdminDashboard() {
               </button>
               <button
                 disabled={isProcessing}
-                onClick={() => handleDecision(editingReq.id, "REJECTED")}
+                onClick={() => openRejectModal(editingReq)}
                 className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
               >
                 Reject PO
@@ -701,6 +754,61 @@ export default function AdminDashboard() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* REJECT WITH OPTIONAL REASON MODAL */}
+      {rejectingReq && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[60]">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleDecision(rejectingReq.id, "REJECTED", rejectionReason);
+            }}
+            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="text-lg font-bold text-slate-900">Reject Purchase Order</h3>
+              <button
+                type="button"
+                onClick={() => setRejectingReq(null)}
+                className="text-slate-400 hover:text-black font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-sm text-slate-600">
+              You are rejecting <strong>{rejectingReq.title}</strong>.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
+                Reason for Rejection (Optional)
+              </label>
+              <textarea
+                rows={3}
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Write a reason for the Officer and Engineer (optional)..."
+                className="w-full border rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRejectingReq(null)}
+                className="px-4 py-2 border rounded-lg text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isProcessing}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
+              >
+                {isProcessing ? "Rejecting..." : "Confirm Reject"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

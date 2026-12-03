@@ -194,9 +194,14 @@ export class ProcurementController {
   adminDecision(
     @Param('id') id: string,
     @Request() req: any,
-    @Body('decision') decision: 'APPROVED' | 'REJECTED',
+    @Body() body: { decision: 'APPROVED' | 'REJECTED'; reason?: string },
   ) {
-    return this.procurementService.adminDecideRequisition(id, req.user.sub, decision);
+    return this.procurementService.adminDecideRequisition(
+      id,
+      req.user.sub,
+      body.decision,
+      body.reason,
+    );
   }
 
   // Officer updates operational status (ORDERED, ON_HOLD)
