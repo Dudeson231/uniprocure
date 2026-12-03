@@ -282,6 +282,7 @@ export default function OfficerDashboard() {
       (req.items || []).map((item: any) => ({
         description: item.description,
         quantity: item.quantity,
+        receivedQuantity: item.receivedQuantity || 0,
         unit: item.unit,
         categoryId: item.categoryId,
         unitPrice: item.unitPrice || 0,
@@ -295,6 +296,7 @@ export default function OfficerDashboard() {
       {
         description: "",
         quantity: 1,
+        receivedQuantity: 0,
         unit: "tons",
         categoryId: categories[0]?.id || "",
         unitPrice: 0,
@@ -323,6 +325,7 @@ export default function OfficerDashboard() {
       items: editItems.map((item) => ({
         description: item.description,
         quantity: Number(item.quantity),
+        receivedQuantity: Number(item.receivedQuantity || 0),
         unit: item.unit,
         categoryId: item.categoryId,
         unitPrice: Number(item.unitPrice || 0),
@@ -1256,6 +1259,12 @@ export default function OfficerDashboard() {
               <strong>Purpose of Use:</strong> {reviewingReq.purposeOfUse}
             </div>
 
+            {reviewingReq.status === "PARTLY_RECEIVED" && (
+              <div className="bg-teal-50 border border-teal-200 text-teal-900 p-3 rounded text-xs font-medium">
+                📦 <strong>Partial Delivery Recorded by Engineer:</strong> Check the received quantities on each item below before making changes.
+              </div>
+            )}
+
             {/* Supplier & Tax Selection */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1366,6 +1375,11 @@ export default function OfficerDashboard() {
                       >
                         ✕
                       </button>
+                      {(item.receivedQuantity > 0 || reviewingReq.status === "PARTLY_RECEIVED") && (
+                        <div className="col-span-12 text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-1 mt-1">
+                          Engineer Received: <strong>{item.receivedQuantity || 0} / {item.quantity} {item.unit}</strong>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

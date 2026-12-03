@@ -503,6 +503,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       items: Array<{
         description: string;
         quantity: number;
+        receivedQuantity?: number;
         unit: string;
         categoryId?: string;
         categoryName?: string;
@@ -518,7 +519,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     if (!req) throw new NotFoundException('Requisition not found');
 
     const resolvedItems = await Promise.all(
-      data.items.map(async (item) => {
+      data.items.map(async (item, idx) => {
         const uPrice = Number(Number(item.unitPrice || 0).toFixed(2));
         const total = Number((item.quantity * uPrice).toFixed(2));
         const categoryId = await this.resolveCategoryId(
@@ -526,10 +527,15 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
           item.categoryId,
           item.categoryName,
         );
+        const preservedReceived =
+          item.receivedQuantity !== undefined
+            ? Number(item.receivedQuantity || 0)
+            : Number(req.items[idx]?.receivedQuantity || 0);
         return {
           requisitionId,
           description: item.description,
           quantity: item.quantity,
+          receivedQuantity: Math.min(item.quantity, preservedReceived),
           unit: item.unit,
           categoryId,
           unitPrice: uPrice,

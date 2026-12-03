@@ -141,6 +141,7 @@ export default function AdminDashboard() {
       req.items.map((item: any) => ({
         description: item.description,
         quantity: item.quantity,
+        receivedQuantity: item.receivedQuantity || 0,
         unit: item.unit,
         categoryId: item.categoryId,
         unitPrice: item.unitPrice || 0,
@@ -992,6 +993,11 @@ export default function AdminDashboard() {
                   >
                     ✕
                   </button>
+                  {(item.receivedQuantity > 0 || editingReq.status === "PARTLY_RECEIVED") && (
+                    <div className="col-span-12 text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-1 mt-1">
+                      Engineer Received: <strong>{item.receivedQuantity || 0} / {item.quantity} {item.unit}</strong>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
