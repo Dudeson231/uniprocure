@@ -41,4 +41,11 @@ export class AuthController {
     const userId = req.user.userId || req.user.sub;
     return this.authService.updatePassword(userId, body.newPassword);
   }
+
+  @UseGuards(AuthGuard)
+  @Patch('profile')
+  updateProfile(@Request() req: any, @Body('name') name: string) {
+    const userId = req.user.userId || req.user.sub;
+    return this.authService.updateProfile(userId, name);
+  }
 }

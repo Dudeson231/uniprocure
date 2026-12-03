@@ -177,7 +177,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
   async getAdmins(tenantId: string) {
     return this.prisma.user.findMany({
       where: { tenantId, role: { name: 'ROLE_ADMIN' } },
-      select: { id: true, email: true, requiresPasswordChange: true },
+      select: { id: true, email: true, name: true, requiresPasswordChange: true },
       take: 2,
     });
   }
@@ -406,8 +406,8 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       include: {
         site: true,
         stage: true,
-        engineer: { select: { id: true, email: true } },
-        assignedAdmin: { select: { id: true, email: true } },
+        engineer: { select: { id: true, email: true, name: true } },
+        assignedAdmin: { select: { id: true, email: true, name: true } },
         supplier: true,
         items: { include: { category: true } },
       },
@@ -658,8 +658,8 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       include: {
         site: true,
         stage: true,
-        engineer: { select: { id: true, email: true } },
-        assignedAdmin: { select: { id: true, email: true } },
+        engineer: { select: { id: true, email: true, name: true } },
+        assignedAdmin: { select: { id: true, email: true, name: true } },
         supplier: true,
         items: { include: { category: true } },
       },
@@ -698,7 +698,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
   async getOfficers(tenantId: string) {
     return this.prisma.user.findMany({
       where: { tenantId, role: { name: 'ROLE_OFFICER' } },
-      select: { id: true, email: true, requiresPasswordChange: true },
+      select: { id: true, email: true, name: true, requiresPasswordChange: true },
     });
   }
 

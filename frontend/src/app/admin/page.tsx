@@ -22,7 +22,9 @@ export default function AdminDashboard() {
   const [archivedReqs, setArchivedReqs] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<"pending" | "all" | "archive" | "team">("pending");
+  const [activeTab, setActiveTab] = useState<"pending" | "all" | "archive" | "team" | "profile">("pending");
+  const [profileName, setProfileName] = useState(user?.name || "");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Team management (second admin & procurement officer)
   const [admins, setAdmins] = useState<any[]>([]);
@@ -303,6 +305,19 @@ export default function AdminDashboard() {
           >
             Team ({admins.length + officers.length})
           </button>
+          <button
+            onClick={() => {
+              setProfileName(user?.name || "");
+              setActiveTab("profile");
+            }}
+            className={`px-4 py-2 rounded-lg font-medium text-sm ${
+              activeTab === "profile"
+                ? "bg-indigo-600 text-white"
+                : "bg-white text-slate-700 border"
+            }`}
+          >
+            Profile
+          </button>
         </div>
 
         {/* PENDING APPROVALS TAB */}
@@ -544,6 +559,52 @@ export default function AdminDashboard() {
                 ))}
               </ul>
             </div>
+          </div>
+        )}
+        {activeTab === "profile" && (
+          <div className="bg-white p-6 rounded-xl border shadow-sm max-w-lg space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Your Profile</h3>
+            <p className="text-xs text-slate-500">
+              Your name appears on Purchase Orders you approve when printed.
+            </p>
+            <div className="text-sm text-slate-600">
+              <strong>Email:</strong> {user?.email}
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setIsSavingProfile(true);
+                try {
+                  const updated = await api.patch("/auth/profile", { name: profileName });
+                  useAuthStore.getState().updateUser({ name: updated.name });
+                  alert("Profile name updated!");
+                } catch (err: any) {
+                  alert(err.message || "Failed to update profile.");
+                } finally {
+                  setIsSavingProfile(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-sm font-medium mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full border rounded-lg px-4 py-2.5 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingProfile}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
+              >
+                {isSavingProfile ? "Saving..." : "Save Name"}
+              </button>
+            </form>
           </div>
         )}
       </main>

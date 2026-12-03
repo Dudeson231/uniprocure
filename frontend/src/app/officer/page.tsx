@@ -27,6 +27,8 @@ export default function OfficerDashboard() {
   const [requisitions, setRequisitions] = useState<any[]>([]);
   const [archivedReqs, setArchivedReqs] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("overview");
+  const [profileName, setProfileName] = useState(user?.name || "");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -418,10 +420,14 @@ export default function OfficerDashboard() {
             { id: "suppliers", label: "Suppliers" },
             { id: "engineers", label: "Engineers" },
             { id: "admins", label: `Higher Admins (${admins.length}/2)` },
+            { id: "profile", label: "Profile" },
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                if (tab.id === "profile") setProfileName(user?.name || "");
+                setActiveTab(tab.id);
+              }}
               className={`w-full text-left px-4 py-2 rounded transition-colors text-sm ${
                 activeTab === tab.id ? "bg-blue-600 font-semibold" : "hover:bg-slate-800"
               }`}
@@ -1117,6 +1123,54 @@ export default function OfficerDashboard() {
               </ul>
             </div>
           )}
+
+          {/* PROFILE TAB */}
+          {activeTab === "profile" && (
+            <div className="max-w-lg space-y-4">
+              <h3 className="text-lg font-bold text-slate-900">Your Profile</h3>
+              <p className="text-xs text-slate-500">
+                Your name appears on Purchase Orders when you print them.
+              </p>
+              <div className="text-sm text-slate-600">
+                <strong>Email:</strong> {user?.email}
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setIsSavingProfile(true);
+                  try {
+                    const updated = await api.patch("/auth/profile", { name: profileName });
+                    useAuthStore.getState().updateUser({ name: updated.name });
+                    alert("Profile name updated!");
+                  } catch (err: any) {
+                    alert(err.message || "Failed to update profile.");
+                  } finally {
+                    setIsSavingProfile(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-sm font-medium mb-1">Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    placeholder="Enter your full name"
+                    className="w-full border rounded-lg px-4 py-2.5 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
+                >
+                  {isSavingProfile ? "Saving..." : "Save Name"}
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       </main>
 
@@ -1462,7 +1516,7 @@ export default function OfficerDashboard() {
                   <p className="text-xs font-bold text-slate-500 uppercase">Site Details</p>
                   <p className="font-bold text-slate-800 mt-1">{printableReq.site?.name}</p>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Field Engineer: {printableReq.engineer?.email}
+                    Field Engineer: {printableReq.engineer?.name || printableReq.engineer?.email}
                   </p>
                 </div>
                 <div>
@@ -1565,8 +1619,10 @@ export default function OfficerDashboard() {
                   <div>
                     <div className="border-b border-slate-400 h-12 mb-2"></div>
                     <p className="font-bold text-slate-800">Higher Admin</p>
-                    <p className="text-slate-400 text-[10px]">
-                      {printableReq.assignedAdmin?.email || "Final Authorization"}
+                    <p className="text-slate-600 text-[11px] font-medium">
+                      {printableReq.assignedAdmin?.name ||
+                        printableReq.assignedAdmin?.email ||
+                        "Final Authorization"}
                     </p>
                   </div>
                   <div>
@@ -1577,7 +1633,9 @@ export default function OfficerDashboard() {
                   <div>
                     <div className="border-b border-slate-400 h-12 mb-2"></div>
                     <p className="font-bold text-slate-800">Procurement Officer</p>
-                    <p className="text-slate-400 text-[10px]">{user?.email || "Verification & Pricing"}</p>
+                    <p className="text-slate-600 text-[11px] font-medium">
+                      {user?.name || user?.email || "Verification & Pricing"}
+                    </p>
                   </div>
                 </div>
               </div>

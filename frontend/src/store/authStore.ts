@@ -3,6 +3,7 @@ import { create } from 'zustand';
 interface User {
   id: string;
   email: string;
+  name?: string | null;
   tenantId: string;
   roleId: string;
   requiresPasswordChange?: boolean;

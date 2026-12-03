@@ -42,7 +42,9 @@ export default function EngineerDashboard() {
   const [isSubmittingReception, setIsSubmittingReception] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState<"new" | "history">("new");
+  const [activeTab, setActiveTab] = useState<"new" | "history" | "profile">("new");
+  const [profileName, setProfileName] = useState(user?.name || "");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -391,6 +393,17 @@ export default function EngineerDashboard() {
             }`}
           >
             My Submissions ({requisitions.length})
+          </button>
+          <button
+            onClick={() => {
+              setProfileName(user?.name || "");
+              setActiveTab("profile");
+            }}
+            className={`px-6 py-3 font-semibold text-sm transition-colors ${
+              activeTab === "profile" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Profile
           </button>
         </div>
 
@@ -777,6 +790,54 @@ export default function EngineerDashboard() {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Profile Tab */}
+        {activeTab === "profile" && (
+          <div className="bg-white rounded-b-lg rounded-tr-lg border p-6 shadow-sm max-w-lg space-y-4">
+            <h2 className="text-xl font-bold text-slate-800">Your Profile</h2>
+            <p className="text-xs text-slate-500">
+              Your name appears on Purchase Orders you submit when printed.
+            </p>
+            <div className="text-sm text-slate-600">
+              <strong>Email:</strong> {user?.email}
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setIsSavingProfile(true);
+                try {
+                  const updated = await api.patch("/auth/profile", { name: profileName });
+                  useAuthStore.getState().updateUser({ name: updated.name });
+                  alert("Profile name updated!");
+                } catch (err: any) {
+                  alert(err.message || "Failed to update profile.");
+                } finally {
+                  setIsSavingProfile(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-sm font-medium mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full border rounded-lg px-4 py-2.5 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingProfile}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
+              >
+                {isSavingProfile ? "Saving..." : "Save Name"}
+              </button>
+            </form>
           </div>
         )}
       </main>
