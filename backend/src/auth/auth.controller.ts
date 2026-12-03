@@ -44,8 +44,11 @@ export class AuthController {
 
   @UseGuards(AuthGuard)
   @Patch('profile')
-  updateProfile(@Request() req: any, @Body('name') name: string) {
+  updateProfile(
+    @Request() req: any,
+    @Body() body: { name?: string; eSignature?: string | null },
+  ) {
     const userId = req.user.userId || req.user.sub;
-    return this.authService.updateProfile(userId, name);
+    return this.authService.updateProfile(userId, body);
   }
 }

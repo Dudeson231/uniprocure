@@ -2212,7 +2212,19 @@ export default function OfficerDashboard() {
                 </p>
                 <div className="grid grid-cols-3 gap-8 text-center text-xs">
                   <div>
-                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <div className="border-b border-slate-400 h-14 mb-2 flex items-end justify-center pb-1">
+                      {printableReq.assignedAdmin?.eSignature &&
+                        (printableReq.approvalStatus === "APPROVED" ||
+                          ["APPROVED", "ORDERED", "PARTLY_RECEIVED", "RECEIVED"].includes(
+                            printableReq.status
+                          )) && (
+                          <img
+                            src={printableReq.assignedAdmin.eSignature}
+                            alt="Higher Admin E-Signature"
+                            className="max-h-12 object-contain"
+                          />
+                        )}
+                    </div>
                     <p className="font-bold text-slate-800">Higher Admin</p>
                     <p className="text-slate-600 text-[11px] font-medium">
                       {printableReq.assignedAdmin?.name ||
@@ -2221,12 +2233,12 @@ export default function OfficerDashboard() {
                     </p>
                   </div>
                   <div>
-                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <div className="border-b border-slate-400 h-14 mb-2"></div>
                     <p className="font-bold text-slate-800">Accounting</p>
                     <p className="text-slate-400 text-[10px]">Financial Clearance</p>
                   </div>
                   <div>
-                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <div className="border-b border-slate-400 h-14 mb-2"></div>
                     <p className="font-bold text-slate-800">Procurement Officer</p>
                     <p className="text-slate-600 text-[11px] font-medium">
                       {user?.name || user?.email || "Verification & Pricing"}

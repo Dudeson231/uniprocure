@@ -26,6 +26,7 @@ export default function AdminDashboard() {
     "pending" | "archiveEdited" | "all" | "archive" | "team" | "profile"
   >("pending");
   const [profileName, setProfileName] = useState(user?.name || "");
+  const [eSignaturePreview, setESignaturePreview] = useState(user?.eSignature || "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Team management (second admin & procurement officer)
@@ -469,6 +470,7 @@ export default function AdminDashboard() {
           <button
             onClick={() => {
               setProfileName(user?.name || "");
+              setESignaturePreview(user?.eSignature || "");
               setActiveTab("profile");
             }}
             className={`px-4 py-2 rounded-lg font-medium text-sm ${
@@ -840,6 +842,86 @@ export default function AdminDashboard() {
                 {isSavingProfile ? "Saving..." : "Save Name"}
               </button>
             </form>
+
+            <div className="pt-4 border-t space-y-3">
+              <h4 className="font-bold text-slate-900 text-sm">E-Signature</h4>
+              <p className="text-xs text-slate-500">
+                Upload an image of your signature (PNG/JPG). It will automatically appear on the final PO print for orders you approve.
+              </p>
+
+              {(eSignaturePreview || user?.eSignature) && (
+                <div className="border rounded-lg p-3 bg-slate-50 flex items-center justify-between gap-3">
+                  <img
+                    src={eSignaturePreview || user?.eSignature || ""}
+                    alt="E-Signature Preview"
+                    className="h-14 object-contain"
+                  />
+                  <button
+                    type="button"
+                    disabled={isSavingProfile}
+                    onClick={async () => {
+                      setIsSavingProfile(true);
+                      try {
+                        await api.patch("/auth/profile", { eSignature: null });
+                        setESignaturePreview("");
+                        useAuthStore.getState().updateUser({ eSignature: null });
+                        alert("E-Signature removed.");
+                      } catch {
+                        alert("Failed to remove signature.");
+                      } finally {
+                        setIsSavingProfile(false);
+                      }
+                    }}
+                    className="text-xs text-red-600 hover:underline font-semibold"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 2 * 1024 * 1024) {
+                    alert("Please choose an image smaller than 2 MB.");
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === "string") {
+                      setESignaturePreview(reader.result);
+                    }
+                  };
+                  reader.readAsDataURL(file);
+                }}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+              />
+
+              <button
+                type="button"
+                disabled={isSavingProfile || !eSignaturePreview}
+                onClick={async () => {
+                  setIsSavingProfile(true);
+                  try {
+                    const updated = await api.patch("/auth/profile", {
+                      eSignature: eSignaturePreview,
+                    });
+                    useAuthStore.getState().updateUser({ eSignature: updated.eSignature });
+                    alert("E-Signature saved! It will appear on approved PO prints.");
+                  } catch (err: any) {
+                    alert(err.message || "Failed to save e-signature.");
+                  } finally {
+                    setIsSavingProfile(false);
+                  }
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
+              >
+                {isSavingProfile ? "Saving..." : "Save E-Signature"}
+              </button>
+            </div>
           </div>
         )}
       </main>

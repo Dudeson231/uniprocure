@@ -146,15 +146,22 @@ export class AuthService {
     return userWithoutPassword;
   }
 
-  async updateProfile(userId: string, name: string) {
-    const cleanName = (name || '').trim();
-    if (!cleanName) {
-      throw new BadRequestException('Name cannot be empty.');
+  async updateProfile(userId: string, body: { name?: string; eSignature?: string | null }) {
+    const data: Record<string, any> = {};
+    if (body.name !== undefined) {
+      const cleanName = body.name.trim();
+      if (!cleanName) {
+        throw new BadRequestException('Name cannot be empty.');
+      }
+      data.name = cleanName;
+    }
+    if (body.eSignature !== undefined) {
+      data.eSignature = body.eSignature;
     }
 
     const user = await this.prisma.user.update({
       where: { id: userId },
-      data: { name: cleanName },
+      data,
       include: { role: true },
     });
 

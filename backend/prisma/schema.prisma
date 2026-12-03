@@ -29,6 +29,7 @@ model User {
   id                     String        @id @default(uuid())
   email                  String        @unique
   name                   String?
+  eSignature             String?
   password               String
   tenantId               String
   roleId                 String

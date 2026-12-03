@@ -4,6 +4,7 @@ interface User {
   id: string;
   email: string;
   name?: string | null;
+  eSignature?: string | null;
   tenantId: string;
   roleId: string;
   requiresPasswordChange?: boolean;
