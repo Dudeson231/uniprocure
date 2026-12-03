@@ -115,7 +115,7 @@ export default function AdminDashboard() {
         description: item.description,
         quantity: item.quantity,
         unit: item.unit,
-        categoryId: item.categoryId,
+        categoryName: item.category?.name || "",
         unitPrice: item.unitPrice || 0,
       }))
     );
@@ -128,7 +128,7 @@ export default function AdminDashboard() {
         description: "",
         quantity: 1,
         unit: "tons",
-        categoryId: categories[0]?.id || "",
+        categoryName: "",
         unitPrice: 0,
       },
     ]);
@@ -619,17 +619,14 @@ export default function AdminDashboard() {
 
               {editItems.map((item, idx) => (
                 <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded border">
-                  <select
-                    value={item.categoryId}
-                    onChange={(e) => handleItemChange(idx, "categoryId", e.target.value)}
+                  <input
+                    type="text"
+                    list="admin-category-suggestions"
+                    value={item.categoryName}
+                    onChange={(e) => handleItemChange(idx, "categoryName", e.target.value)}
+                    placeholder="Category"
                     className="col-span-3 border rounded px-2 py-1.5 text-xs bg-white"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <input
                     type="text"
                     value={item.description}
@@ -667,6 +664,11 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               ))}
+              <datalist id="admin-category-suggestions">
+                {categories.map((c) => (
+                  <option key={c.id} value={c.name} />
+                ))}
+              </datalist>
             </div>
 
             <div className="bg-slate-50 p-4 rounded-lg border text-right space-y-1 text-sm">

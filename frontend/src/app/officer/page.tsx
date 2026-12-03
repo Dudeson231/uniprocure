@@ -262,7 +262,7 @@ export default function OfficerDashboard() {
         description: item.description,
         quantity: item.quantity,
         unit: item.unit,
-        categoryId: item.categoryId,
+        categoryName: item.category?.name || "",
         unitPrice: item.unitPrice || 0,
       }))
     );
@@ -275,7 +275,7 @@ export default function OfficerDashboard() {
         description: "",
         quantity: 1,
         unit: "tons",
-        categoryId: categories[0]?.id || "",
+        categoryName: "",
         unitPrice: 0,
       },
     ]);
@@ -303,7 +303,7 @@ export default function OfficerDashboard() {
         description: item.description,
         quantity: Number(item.quantity),
         unit: item.unit,
-        categoryId: item.categoryId,
+        categoryName: item.categoryName,
         unitPrice: Number(item.unitPrice || 0),
       })),
     };
@@ -1174,17 +1174,14 @@ export default function OfficerDashboard() {
                       key={idx}
                       className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded border text-xs"
                     >
-                      <select
-                        value={item.categoryId}
-                        onChange={(e) => handleReviewItemChange(idx, "categoryId", e.target.value)}
+                      <input
+                        type="text"
+                        list="officer-category-suggestions"
+                        value={item.categoryName}
+                        onChange={(e) => handleReviewItemChange(idx, "categoryName", e.target.value)}
+                        placeholder="Category"
                         className="col-span-2 border rounded px-2 py-1 bg-white"
-                      >
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
                       <input
                         type="text"
                         value={item.description}
@@ -1228,6 +1225,11 @@ export default function OfficerDashboard() {
                     </div>
                   );
                 })}
+                <datalist id="officer-category-suggestions">
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name} />
+                  ))}
+                </datalist>
               </div>
             </div>
 

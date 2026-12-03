@@ -228,6 +228,24 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
 
   // --- REQUISITION LIFECYCLE ---
 
+  private async resolveCategoryId(
+    tenantId: string,
+    categoryId?: string,
+    categoryName?: string,
+  ): Promise<string> {
+    if (categoryId && categoryId.trim()) {
+      return categoryId.trim();
+    }
+    const cleanName = (categoryName || '').trim() || 'General';
+    const existing = await this.prisma.category.findMany({ where: { tenantId } });
+    const match = existing.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+    if (match) return match.id;
+    const created = await this.prisma.category.create({
+      data: { tenantId, name: cleanName },
+    });
+    return created.id;
+  }
+
   // 1. Engineer creates Requisition (Auto-generated PO title & Stage quota check)
   async createRequisition(
     tenantId: string,
@@ -240,7 +258,8 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         description: string;
         quantity: number;
         unit: string;
-        categoryId: string;
+        categoryId?: string;
+        categoryName?: string;
       }>;
     },
   ) {
@@ -248,18 +267,30 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       throw new BadRequestException('At least one material item is required.');
     }
 
+    const resolvedItems = await Promise.all(
+      data.items.map(async (item) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unit: item.unit,
+        categoryId: await this.resolveCategoryId(tenantId, item.categoryId, item.categoryName),
+      })),
+    );
+
     const [firstCategory, site] = await Promise.all([
-      this.prisma.category.findUnique({ where: { id: data.items[0].categoryId } }),
+      this.prisma.category.findUnique({ where: { id: resolvedItems[0].categoryId } }),
       this.prisma.site.findUnique({ where: { id: data.siteId } }),
     ]);
 
-    const categoryPrefix = firstCategory ? firstCategory.name : 'Material';
+    const categoryPrefix =
+      firstCategory && firstCategory.name.toLowerCase() !== 'general'
+        ? firstCategory.name
+        : resolvedItems[0].description.trim() || 'Material';
     const siteName = site ? site.name : 'Site';
     const autoTitle = `${categoryPrefix} PO - ${siteName}`;
 
     // Validate stage quantity limits if a stage is selected
     if (data.stageId) {
-      for (const item of data.items) {
+      for (const item of resolvedItems) {
         const limitRule = await this.prisma.stageMaterialLimit.findUnique({
           where: {
             stageId_categoryId: {
@@ -303,7 +334,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         status: 'PENDING',
         approvalStatus: 'UNASSIGNED',
         items: {
-          create: data.items.map((item) => ({
+          create: resolvedItems.map((item) => ({
             description: item.description,
             quantity: item.quantity,
             unit: item.unit,
@@ -379,13 +410,35 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         description: string;
         quantity: number;
         unit: string;
-        categoryId: string;
+        categoryId?: string;
+        categoryName?: string;
         unitPrice: number;
       }>;
     },
   ) {
     const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
     if (!req) throw new NotFoundException('Requisition not found');
+
+    const resolvedItems = await Promise.all(
+      data.items.map(async (item) => {
+        const uPrice = Number(Number(item.unitPrice || 0).toFixed(2));
+        const total = Number((item.quantity * uPrice).toFixed(2));
+        const categoryId = await this.resolveCategoryId(
+          req.tenantId,
+          item.categoryId,
+          item.categoryName,
+        );
+        return {
+          requisitionId,
+          description: item.description,
+          quantity: item.quantity,
+          unit: item.unit,
+          categoryId,
+          unitPrice: uPrice,
+          totalPrice: total,
+        };
+      }),
+    );
 
     await this.prisma.requisitionItem.deleteMany({
       where: { requisitionId },
@@ -394,19 +447,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     const parsedTax = Number((data.tax ?? 0).toFixed(2));
 
     await this.prisma.requisitionItem.createMany({
-      data: data.items.map((item) => {
-        const uPrice = Number(Number(item.unitPrice || 0).toFixed(2));
-        const total = Number((item.quantity * uPrice).toFixed(2));
-        return {
-          requisitionId,
-          description: item.description,
-          quantity: item.quantity,
-          unit: item.unit,
-          categoryId: item.categoryId,
-          unitPrice: uPrice,
-          totalPrice: total,
-        };
-      }),
+      data: resolvedItems,
     });
 
     return this.prisma.requisition.update({
