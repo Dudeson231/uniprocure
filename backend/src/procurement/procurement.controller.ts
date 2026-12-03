@@ -177,6 +177,32 @@ export class ProcurementController {
     return this.procurementService.deleteRequisition(id, req.user.sub);
   }
 
+  @Patch('requisitions/:id/officer-delete')
+  officerDeleteRequisition(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+  ) {
+    if (req.user.roleId !== 'ROLE_OFFICER') {
+      throw new ForbiddenException('Only Procurement Officers can delete POs with a reason.');
+    }
+    return this.procurementService.officerDeleteRequisition(req.user.tenantId, id, reason);
+  }
+
+  @Get('deleted-notices')
+  getDeletedNotices(@Request() req: any) {
+    return this.procurementService.getDeletedNotices(
+      req.user.tenantId,
+      req.user.roleId,
+      req.user.sub,
+    );
+  }
+
+  @Patch('requisitions/:id/acknowledge-delete-notice')
+  acknowledgeDeleteNotice(@Request() req: any, @Param('id') id: string) {
+    return this.procurementService.acknowledgeDeleteNotice(req.user.tenantId, id, req.user.roleId);
+  }
+
   // Officer & Admin edit items, quantities, supplier, and NGN pricing
   @Patch('requisitions/:id/review')
   reviewRequisition(@Request() req: any, @Param('id') id: string, @Body() body: any) {

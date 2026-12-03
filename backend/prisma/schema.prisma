@@ -154,6 +154,11 @@ model Requisition {
   engineerChangeNotice String?
   officerChangeNotice  String?
   adminChangeNotice    String?
+  isDeleted            Boolean   @default(false)
+  deletionReason       String?
+  deletedByOfficerAt   DateTime?
+  adminDeleteNotice    Boolean   @default(false)
+  engineerDeleteNotice Boolean   @default(false)
 
   company              Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   engineer             User              @relation("EngineerRequisitions", fields: [engineerId], references: [id])

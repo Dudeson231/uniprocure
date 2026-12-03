@@ -45,6 +45,7 @@ export default function EngineerDashboard() {
   const [activeTab, setActiveTab] = useState<"new" | "history" | "complaints" | "profile">("new");
   const [complaintReqId, setComplaintReqId] = useState("");
   const [complaintText, setComplaintText] = useState("");
+  const [deletedNotices, setDeletedNotices] = useState<any[]>([]);
   const [profileName, setProfileName] = useState(user?.name || "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
@@ -88,14 +89,16 @@ export default function EngineerDashboard() {
   const fetchDashboardData = async () => {
     if (!token) return;
     try {
-      const [sitesData, categoriesData, reqsData] = await Promise.all([
+      const [sitesData, categoriesData, reqsData, deletedData] = await Promise.all([
         api.get("/procurement/sites"),
         api.get("/procurement/categories"),
         api.get("/procurement/requisitions"),
+        api.get("/procurement/deleted-notices"),
       ]);
       setAssignedSites(sitesData);
       setCategories(categoriesData);
       setRequisitions(reqsData);
+      setDeletedNotices(deletedData || []);
     } catch (error) {
       console.error("Failed to load engineer dashboard data", error);
     }
@@ -378,6 +381,44 @@ export default function EngineerDashboard() {
       )}
 
       <main className="max-w-6xl w-full mx-auto p-6 flex-1 text-black">
+        {deletedNotices.length > 0 && (
+          <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4 space-y-2">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-bold text-red-900">
+                🔔 PO(s) Deleted by Procurement Officer
+              </h3>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await Promise.all(
+                      deletedNotices.map((d) =>
+                        api.patch(`/procurement/requisitions/${d.id}/acknowledge-delete-notice`, {})
+                      )
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  setDeletedNotices([]);
+                }}
+                className="text-xs font-semibold text-red-700 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+            {deletedNotices.map((d) => (
+              <div key={d.id} className="bg-white border border-red-100 rounded p-2.5 text-xs">
+                <p className="font-bold text-slate-900">
+                  {d.title} ({d.site?.name})
+                </p>
+                <p className="text-red-800 mt-0.5">
+                  <strong>Reason:</strong> {d.deletionReason}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <div className="flex border-b mb-6 bg-white rounded-t-lg border-x border-t overflow-hidden">
           <button

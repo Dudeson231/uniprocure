@@ -332,7 +332,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
               categoryId: item.categoryId,
               requisition: {
                 stageId: data.stageId,
-                status: { notIn: ['REJECTED'] },
+                status: { notIn: ['REJECTED', 'DELETED'] },
               },
             },
             _sum: { quantity: true },
@@ -388,7 +388,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       isArchived?: boolean;
     },
   ) {
-    const whereClause: any = { tenantId };
+    const whereClause: any = { tenantId, isDeleted: false };
 
     if (filters?.siteId) whereClause.siteId = filters.siteId;
     if (filters?.status) whereClause.status = filters.status;
@@ -423,6 +423,73 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
     if (req.status !== 'PENDING') throw new ForbiddenException('Only pending orders can be deleted');
 
     return this.prisma.requisition.delete({ where: { id: requisitionId } });
+  }
+
+  async officerDeleteRequisition(tenantId: string, requisitionId: string, reason: string) {
+    if (!reason || !reason.trim()) {
+      throw new BadRequestException('Please provide a reason for deleting this PO.');
+    }
+    const req = await this.prisma.requisition.findFirst({
+      where: { id: requisitionId, tenantId, isDeleted: false },
+    });
+    if (!req) throw new NotFoundException('Requisition not found');
+
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: {
+        isDeleted: true,
+        status: 'DELETED',
+        deletionReason: reason.trim(),
+        deletedByOfficerAt: new Date(),
+        adminDeleteNotice: true,
+        engineerDeleteNotice: true,
+      },
+    });
+  }
+
+  async getDeletedNotices(tenantId: string, roleId: string, userId: string) {
+    if (roleId === 'ROLE_ADMIN') {
+      return this.prisma.requisition.findMany({
+        where: {
+          tenantId,
+          isDeleted: true,
+          adminDeleteNotice: true,
+        },
+        include: { site: true, engineer: { select: { id: true, email: true, name: true } } },
+        orderBy: { deletedByOfficerAt: 'desc' },
+      });
+    }
+    if (roleId === 'ROLE_ENGINEER') {
+      return this.prisma.requisition.findMany({
+        where: {
+          tenantId,
+          isDeleted: true,
+          engineerId: userId,
+          engineerDeleteNotice: true,
+        },
+        include: { site: true },
+        orderBy: { deletedByOfficerAt: 'desc' },
+      });
+    }
+    return this.prisma.requisition.findMany({
+      where: { tenantId, isDeleted: true },
+      include: { site: true, engineer: { select: { id: true, email: true, name: true } } },
+      orderBy: { deletedByOfficerAt: 'desc' },
+    });
+  }
+
+  async acknowledgeDeleteNotice(tenantId: string, requisitionId: string, roleId: string) {
+    const req = await this.prisma.requisition.findFirst({ where: { id: requisitionId, tenantId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data:
+        roleId === 'ROLE_ADMIN'
+          ? { adminDeleteNotice: false }
+          : roleId === 'ROLE_ENGINEER'
+          ? { engineerDeleteNotice: false }
+          : {},
+    });
   }
 
   // 4. Officer & Admin Review: Add/remove items, adjust quantities, update NGN pricing (2 decimals)

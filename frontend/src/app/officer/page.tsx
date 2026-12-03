@@ -76,6 +76,12 @@ export default function OfficerDashboard() {
   // Admin-edited PO popup alerts
   const [adminEditedAlerts, setAdminEditedAlerts] = useState<any[]>([]);
 
+  // Delete PO with reason state
+  const [deletedPOs, setDeletedPOs] = useState<any[]>([]);
+  const [deletingReq, setDeletingReq] = useState<any>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [isDeletingPO, setIsDeletingPO] = useState(false);
+
   // Forced password change (temporary password)
   const [newPassword, setNewPassword] = useState("");
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
@@ -124,6 +130,7 @@ export default function OfficerDashboard() {
         adminsData,
         reqsData,
         archiveData,
+        deletedData,
       ] = await Promise.all([
         api.get("/procurement/sites"),
         api.get("/procurement/categories"),
@@ -132,6 +139,7 @@ export default function OfficerDashboard() {
         api.get("/procurement/admins"),
         api.get("/procurement/requisitions?isArchived=false"),
         api.get("/procurement/archive"),
+        api.get("/procurement/deleted-notices"),
       ]);
 
       setSites(sitesData);
@@ -141,6 +149,7 @@ export default function OfficerDashboard() {
       setAdmins(adminsData);
       setRequisitions(reqsData);
       setArchivedReqs(archiveData);
+      setDeletedPOs(deletedData || []);
       const editedByAdmin = (reqsData || []).filter((r: any) => Boolean(r.officerChangeNotice));
       setAdminEditedAlerts(editedByAdmin);
     } catch (error) {
@@ -623,12 +632,48 @@ export default function OfficerDashboard() {
                               >
                                 Print PO
                               </button>
+                              <button
+                                onClick={() => {
+                                  setDeletingReq(req);
+                                  setDeleteReason("");
+                                }}
+                                className="bg-red-600 hover:bg-red-700 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
+                              >
+                                Delete PO
+                              </button>
                             </div>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+
+              {/* Deleted POs Section */}
+              {deletedPOs.length > 0 && (
+                <div className="pt-4 border-t space-y-3">
+                  <h3 className="text-sm font-bold uppercase text-slate-600">
+                    Deleted POs ({deletedPOs.length})
+                  </h3>
+                  <div className="space-y-2">
+                    {deletedPOs.map((d) => (
+                      <div
+                        key={d.id}
+                        className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2"
+                      >
+                        <div>
+                          <p className="font-bold text-slate-900">{d.title}</p>
+                          <p className="text-red-800 mt-0.5">
+                            <strong>Reason:</strong> {d.deletionReason}
+                          </p>
+                        </div>
+                        <span className="text-[11px] text-slate-500 shrink-0">
+                          {d.site?.name} • {d.deletedByOfficerAt ? new Date(d.deletedByOfficerAt).toLocaleDateString() : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -1380,6 +1425,76 @@ export default function OfficerDashboard() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* DELETE PO WITH REASON MODAL */}
+      {deletingReq && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[95] print:hidden">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!deleteReason.trim()) return;
+              setIsDeletingPO(true);
+              try {
+                await api.patch(`/procurement/requisitions/${deletingReq.id}/officer-delete`, {
+                  reason: deleteReason.trim(),
+                });
+                alert("PO deleted. Both the Higher Admin and Field Engineer have been notified.");
+                setDeletingReq(null);
+                setDeleteReason("");
+                fetchData();
+              } catch (err: any) {
+                alert(err.message || "Failed to delete PO.");
+              } finally {
+                setIsDeletingPO(false);
+              }
+            }}
+            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-black"
+          >
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="text-lg font-bold text-slate-900">Delete Purchase Order</h3>
+              <button
+                type="button"
+                onClick={() => setDeletingReq(null)}
+                className="text-slate-400 hover:text-black font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-sm text-slate-600">
+              Deleting <strong>{deletingReq.title}</strong> will notify both the Higher Admin and the Field Engineer.
+            </p>
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                Reason for Deletion *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Explain why this PO is being deleted..."
+                className="w-full border rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletingReq(null)}
+                className="px-4 py-2 border rounded-lg text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isDeletingPO}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
+              >
+                {isDeletingPO ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
