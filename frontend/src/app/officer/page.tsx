@@ -37,7 +37,9 @@ export default function OfficerDashboard() {
   // PO Archive 4 Filters (Site, Category, Date, Supplier)
   const [archiveSiteFilter, setArchiveSiteFilter] = useState("");
   const [archiveCategoryFilter, setArchiveCategoryFilter] = useState("");
-  const [archiveDateFilter, setArchiveDateFilter] = useState("");
+  const [archiveDateMode, setArchiveDateMode] = useState<"all" | "weekly" | "monthly" | "custom">("all");
+  const [archiveDateFrom, setArchiveDateFrom] = useState("");
+  const [archiveDateTo, setArchiveDateTo] = useState("");
   const [archiveSupplierFilter, setArchiveSupplierFilter] = useState("");
 
   // Completed Sites Archive & Site Editing
@@ -711,10 +713,25 @@ export default function OfficerDashboard() {
                 return false;
               }
               if (archiveSupplierFilter && req.supplierId !== archiveSupplierFilter) return false;
-              if (archiveDateFilter) {
-                const rawDate = req.receivedByEngineerAt || req.createdAt;
-                const iso = rawDate ? new Date(rawDate).toISOString().slice(0, 10) : "";
-                if (iso !== archiveDateFilter) return false;
+              const rawDate = req.receivedByEngineerAt || req.createdAt;
+              if (archiveDateMode !== "all" && rawDate) {
+                const itemDate = new Date(rawDate);
+                const now = new Date();
+                if (archiveDateMode === "weekly") {
+                  const weekAgo = new Date(now);
+                  weekAgo.setDate(now.getDate() - 7);
+                  weekAgo.setHours(0, 0, 0, 0);
+                  if (itemDate < weekAgo) return false;
+                } else if (archiveDateMode === "monthly") {
+                  const monthAgo = new Date(now);
+                  monthAgo.setDate(now.getDate() - 30);
+                  monthAgo.setHours(0, 0, 0, 0);
+                  if (itemDate < monthAgo) return false;
+                } else if (archiveDateMode === "custom") {
+                  const iso = itemDate.toISOString().slice(0, 10);
+                  if (archiveDateFrom && iso < archiveDateFrom) return false;
+                  if (archiveDateTo && iso > archiveDateTo) return false;
+                }
               }
               return true;
             });
@@ -725,71 +742,104 @@ export default function OfficerDashboard() {
                 Completed Purchase Orders approved by Admin and marked as received by the Field Engineer.
               </p>
 
-              {/* 4 Filters: Site, Category, Date, Supplier */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-lg border">
-                <select
-                  value={archiveSiteFilter}
-                  onChange={(e) => setArchiveSiteFilter(e.target.value)}
-                  className="border rounded px-3 py-2 text-xs bg-white"
-                >
-                  <option value="">All Sites</option>
-                  {sites.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                  {archivedSites.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} (Completed)
-                    </option>
-                  ))}
-                </select>
+              {/* 4 Filters: Site, Category, Date (Weekly / Monthly / Custom), Supplier */}
+              <div className="bg-slate-50 p-4 rounded-lg border space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <select
+                    value={archiveSiteFilter}
+                    onChange={(e) => setArchiveSiteFilter(e.target.value)}
+                    className="border rounded px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="">All Sites</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                    {archivedSites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} (Completed)
+                      </option>
+                    ))}
+                  </select>
 
-                <select
-                  value={archiveCategoryFilter}
-                  onChange={(e) => setArchiveCategoryFilter(e.target.value)}
-                  className="border rounded px-3 py-2 text-xs bg-white"
-                >
-                  <option value="">All Categories</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  <select
+                    value={archiveCategoryFilter}
+                    onChange={(e) => setArchiveCategoryFilter(e.target.value)}
+                    className="border rounded px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="">All Categories</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <input
-                  type="date"
-                  value={archiveDateFilter}
-                  onChange={(e) => setArchiveDateFilter(e.target.value)}
-                  className="border rounded px-3 py-2 text-xs bg-white"
-                />
+                  <select
+                    value={archiveDateMode}
+                    onChange={(e) =>
+                      setArchiveDateMode(e.target.value as "all" | "weekly" | "monthly" | "custom")
+                    }
+                    className="border rounded px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="all">All Dates</option>
+                    <option value="weekly">Weekly (Last 7 Days)</option>
+                    <option value="monthly">Monthly (Last 30 Days)</option>
+                    <option value="custom">Custom (From – To)</option>
+                  </select>
 
-                <select
-                  value={archiveSupplierFilter}
-                  onChange={(e) => setArchiveSupplierFilter(e.target.value)}
-                  className="border rounded px-3 py-2 text-xs bg-white"
-                >
-                  <option value="">All Suppliers</option>
-                  {suppliers.map((sup) => (
-                    <option key={sup.id} value={sup.id}>
-                      {sup.name}
-                    </option>
-                  ))}
-                </select>
+                  <select
+                    value={archiveSupplierFilter}
+                    onChange={(e) => setArchiveSupplierFilter(e.target.value)}
+                    className="border rounded px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="">All Suppliers</option>
+                    {suppliers.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setArchiveSiteFilter("");
-                    setArchiveCategoryFilter("");
-                    setArchiveDateFilter("");
-                    setArchiveSupplierFilter("");
-                  }}
-                  className="border bg-white hover:bg-slate-100 rounded px-3 py-2 text-xs font-semibold text-slate-700"
-                >
-                  Clear Filters
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArchiveSiteFilter("");
+                      setArchiveCategoryFilter("");
+                      setArchiveDateMode("all");
+                      setArchiveDateFrom("");
+                      setArchiveDateTo("");
+                      setArchiveSupplierFilter("");
+                    }}
+                    className="border bg-white hover:bg-slate-100 rounded px-3 py-2 text-xs font-semibold text-slate-700"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+
+                {archiveDateMode === "custom" && (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <div className="flex items-center gap-2 text-xs">
+                      <label className="font-semibold text-slate-600">From:</label>
+                      <input
+                        type="date"
+                        value={archiveDateFrom}
+                        onChange={(e) => setArchiveDateFrom(e.target.value)}
+                        className="border rounded px-3 py-1.5 bg-white"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <label className="font-semibold text-slate-600">To:</label>
+                      <input
+                        type="date"
+                        value={archiveDateTo}
+                        onChange={(e) => setArchiveDateTo(e.target.value)}
+                        className="border rounded px-3 py-1.5 bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {filteredArchive.length === 0 ? (
