@@ -604,15 +604,14 @@ export default function OfficerDashboard() {
                               >
                                 Review &amp; Edit
                               </button>
-                              {req.approvalStatus !== "APPROVED" &&
-                                !["APPROVED", "ORDERED", "RECEIVED"].includes(req.status) && (
-                                  <button
-                                    onClick={() => openDispatchModal(req)}
-                                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
-                                  >
-                                    Send for Approval
-                                  </button>
-                                )}
+                              {(req.status === "PENDING" || req.status === "REJECTED") && (
+                                <button
+                                  onClick={() => openDispatchModal(req)}
+                                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
+                                >
+                                  Send for Approval
+                                </button>
+                              )}
                               <button
                                 onClick={() => setPrintableReq(req)}
                                 className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
@@ -1364,13 +1363,15 @@ export default function OfficerDashboard() {
                 >
                   {isSavingReview ? "Saving..." : "Save Changes & Pricing"}
                 </button>
-                <button
-                  onClick={() => handleSaveReview(true)}
-                  disabled={isSavingReview}
-                  className="bg-indigo-600 text-white px-5 py-2 rounded-md font-semibold text-xs hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  Save &amp; Choose Admin for Approval →
-                </button>
+                {(reviewingReq.status === "PENDING" || reviewingReq.status === "REJECTED") && (
+                  <button
+                    onClick={() => handleSaveReview(true)}
+                    disabled={isSavingReview}
+                    className="bg-indigo-600 text-white px-5 py-2 rounded-md font-semibold text-xs hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    Save &amp; Choose Admin for Approval →
+                  </button>
+                )}
               </div>
             </div>
           </div>

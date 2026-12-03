@@ -559,6 +559,11 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
 
     const req = await this.prisma.requisition.findFirst({ where: { id: requisitionId, tenantId } });
     if (!req) throw new NotFoundException('Requisition not found');
+    if (req.status !== 'PENDING' && req.status !== 'REJECTED') {
+      throw new BadRequestException(
+        'This PO has already been sent for approval or approved and cannot be re-sent unless rejected.',
+      );
+    }
 
     return this.prisma.requisition.update({
       where: { id: requisitionId },
