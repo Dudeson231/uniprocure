@@ -149,6 +149,7 @@ model Requisition {
 
   // PO Archive System
   isArchived           Boolean   @default(false)
+  wasUnarchived        Boolean   @default(false)
   rejectionReason      String?
   engineerChangeNotice String?
   officerChangeNotice  String?

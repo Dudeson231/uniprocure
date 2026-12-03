@@ -537,6 +537,9 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         tax: parsedTax,
         engineerChangeNotice,
         officerChangeNotice,
+        ...(reviewerRole === 'ROLE_OFFICER' && req.wasUnarchived
+          ? { approvalStatus: 'PENDING_ADMIN' }
+          : {}),
       },
       include: {
         items: { include: { category: true } },
@@ -614,7 +617,12 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
 
     return this.prisma.requisition.update({
       where: { id: requisitionId },
-      data: { status },
+      data: {
+        status,
+        ...(req.wasUnarchived && status === 'ORDERED'
+          ? { approvalStatus: 'PENDING_ADMIN' }
+          : {}),
+      },
     });
   }
 
@@ -675,7 +683,11 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
   async unarchiveRequisition(requisitionId: string) {
     return this.prisma.requisition.update({
       where: { id: requisitionId },
-      data: { isArchived: false },
+      data: {
+        isArchived: false,
+        wasUnarchived: true,
+        isReceived: false,
+      },
     });
   }
 

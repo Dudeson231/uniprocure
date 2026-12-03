@@ -22,7 +22,9 @@ export default function AdminDashboard() {
   const [archivedReqs, setArchivedReqs] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<"pending" | "all" | "archive" | "team" | "profile">("pending");
+  const [activeTab, setActiveTab] = useState<
+    "pending" | "archiveEdited" | "all" | "archive" | "team" | "profile"
+  >("pending");
   const [profileName, setProfileName] = useState(user?.name || "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
@@ -235,7 +237,16 @@ export default function AdminDashboard() {
 
   // Filter POs specifically assigned to this Admin
   const myAssignedPOs = requisitions.filter(
-    (r) => r.assignedAdminId === user?.id && r.approvalStatus === "PENDING_ADMIN"
+    (r) =>
+      !r.wasUnarchived &&
+      r.assignedAdminId === user?.id &&
+      r.approvalStatus === "PENDING_ADMIN"
+  );
+  const archiveEditedPOs = requisitions.filter(
+    (r) =>
+      r.wasUnarchived &&
+      r.approvalStatus === "PENDING_ADMIN" &&
+      (!r.assignedAdminId || r.assignedAdminId === user?.id)
   );
   const myHistoryPOs = requisitions.filter((r) => r.assignedAdminId === user?.id);
 
@@ -274,6 +285,16 @@ export default function AdminDashboard() {
             }`}
           >
             Awaiting My Approval ({myAssignedPOs.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("archiveEdited")}
+            className={`px-4 py-2 rounded-lg font-medium text-sm ${
+              activeTab === "archiveEdited"
+                ? "bg-indigo-600 text-white"
+                : "bg-white text-slate-700 border"
+            }`}
+          >
+            Archive Edited POs ({archiveEditedPOs.length})
           </button>
           <button
             onClick={() => setActiveTab("all")}
@@ -350,6 +371,70 @@ export default function AdminDashboard() {
                         Site: <strong>{req.site?.name}</strong>{" "}
                         {req.stage ? `(${req.stage.name})` : ""} • Engineer:{" "}
                         {req.engineer?.email}
+                      </p>
+                      <p className="text-sm text-slate-500">Purpose: {req.purposeOfUse}</p>
+                      <p className="text-sm font-semibold text-emerald-700 pt-1">
+                        Total (incl. {req.tax}% tax): {formatNGN(total)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-start md:self-center">
+                      <button
+                        onClick={() => openEditModal(req)}
+                        className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium"
+                      >
+                        Edit PO
+                      </button>
+                      <button
+                        onClick={() => handleDecision(req.id, "APPROVED")}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        onClick={() => openRejectModal(req)}
+                        className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* ARCHIVE EDITED POS TAB */}
+        {activeTab === "archiveEdited" && (
+          <div className="space-y-4">
+            {archiveEditedPOs.length === 0 ? (
+              <div className="bg-white p-8 rounded-xl border text-center text-slate-500">
+                No archive-edited Purchase Orders awaiting your review.
+              </div>
+            ) : (
+              archiveEditedPOs.map((req) => {
+                const sub = req.items.reduce(
+                  (s: number, i: any) => s + i.quantity * (i.unitPrice || 0),
+                  0
+                );
+                const total = sub + sub * ((req.tax || 0) / 100);
+                return (
+                  <div
+                    key={req.id}
+                    className="bg-white p-6 rounded-xl border border-indigo-200 shadow-sm flex flex-col md:flex-row justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-lg">{req.title}</span>
+                        <span className="text-xs bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full font-semibold">
+                          ARCHIVE EDITED • {req.status}
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-600">
+                        Site: <strong>{req.site?.name}</strong>{" "}
+                        {req.stage ? `(${req.stage.name})` : ""} • Engineer:{" "}
+                        {req.engineer?.name || req.engineer?.email}
                       </p>
                       <p className="text-sm text-slate-500">Purpose: {req.purposeOfUse}</p>
                       <p className="text-sm font-semibold text-emerald-700 pt-1">
