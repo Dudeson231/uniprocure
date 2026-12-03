@@ -824,7 +824,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         status: 'PENDING_ADMIN_APPROVAL',
         approvalStatus: 'PENDING_ADMIN',
       },
-      include: { assignedAdmin: { select: { id: true, email: true } } },
+      include: { assignedAdmin: { select: { id: true, email: true, name: true, eSignature: true } } },
     });
   }
 

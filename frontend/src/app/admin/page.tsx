@@ -846,7 +846,7 @@ export default function AdminDashboard() {
             <div className="pt-4 border-t space-y-3">
               <h4 className="font-bold text-slate-900 text-sm">E-Signature</h4>
               <p className="text-xs text-slate-500">
-                Upload an image of your signature (PNG/JPG). It will automatically appear on the final PO print for orders you approve.
+                Upload a PNG image of your signature once. It will automatically appear on every PO you approve before printing.
               </p>
 
               {(eSignaturePreview || user?.eSignature) && (
@@ -881,12 +881,17 @@ export default function AdminDashboard() {
 
               <input
                 type="file"
-                accept="image/*"
+                accept=".png,image/png"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
+                  if (file.type !== "image/png" && !file.name.toLowerCase().endsWith(".png")) {
+                    alert("Please upload a PNG (.png) image file.");
+                    e.target.value = "";
+                    return;
+                  }
                   if (file.size > 2 * 1024 * 1024) {
-                    alert("Please choose an image smaller than 2 MB.");
+                    alert("Please choose a PNG image smaller than 2 MB.");
                     return;
                   }
                   const reader = new FileReader();
