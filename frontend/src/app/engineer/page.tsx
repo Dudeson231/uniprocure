@@ -42,7 +42,9 @@ export default function EngineerDashboard() {
   const [isSubmittingReception, setIsSubmittingReception] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState<"new" | "history" | "profile">("new");
+  const [activeTab, setActiveTab] = useState<"new" | "history" | "complaints" | "profile">("new");
+  const [complaintReqId, setComplaintReqId] = useState("");
+  const [complaintText, setComplaintText] = useState("");
   const [profileName, setProfileName] = useState(user?.name || "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
@@ -395,6 +397,14 @@ export default function EngineerDashboard() {
             My Submissions ({requisitions.length})
           </button>
           <button
+            onClick={() => setActiveTab("complaints")}
+            className={`px-6 py-3 font-semibold text-sm transition-colors ${
+              activeTab === "complaints" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Complaints ({requisitions.filter((r) => r.issueReport).length})
+          </button>
+          <button
             onClick={() => {
               setProfileName(user?.name || "");
               setActiveTab("profile");
@@ -718,24 +728,25 @@ export default function EngineerDashboard() {
                           )}
 
                           {canConfirmDelivery && (
-                            <>
-                              <button
-                                onClick={() => handleConfirmReceived(req.id)}
-                                disabled={isSubmittingReception}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
-                              >
-                                ✓ Mark as Received
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setIssueModalReq(req);
-                                  setIssueText(req.issueReport || "");
-                                }}
-                                className="bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
-                              >
-                                ⚠ Report an Issue
-                              </button>
-                            </>
+                            <button
+                              onClick={() => handleConfirmReceived(req.id)}
+                              disabled={isSubmittingReception}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
+                            >
+                              ✓ Materials Received
+                            </button>
+                          )}
+
+                          {req.approvalStatus === "APPROVED" && (
+                            <button
+                              onClick={() => {
+                                setIssueModalReq(req);
+                                setIssueText(req.issueReport || "");
+                              }}
+                              className="bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded shadow-sm transition-colors"
+                            >
+                              ⚠ File Complaint
+                            </button>
                           )}
                         </div>
                       </div>
@@ -790,6 +801,104 @@ export default function EngineerDashboard() {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Complaints Tab */}
+        {activeTab === "complaints" && (
+          <div className="bg-white rounded-b-lg rounded-tr-lg border p-6 shadow-sm space-y-6">
+            <div>
+              <h2 className="text-xl font-bold text-slate-800">Supplier &amp; Delivery Complaints</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Report missing pieces, damaged materials, or delivery discrepancies so the Procurement Officer and Higher Admin are notified.
+              </p>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!complaintReqId || !complaintText.trim()) return;
+                setIsSubmittingReception(true);
+                try {
+                  await api.patch(`/procurement/requisitions/${complaintReqId}/receive`, {
+                    isReceived: false,
+                    issueReport: complaintText.trim(),
+                  });
+                  alert("Complaint submitted! Officer and Admin have been notified.");
+                  setComplaintReqId("");
+                  setComplaintText("");
+                  fetchDashboardData();
+                } catch (err: any) {
+                  alert(err.message || "Failed to submit complaint.");
+                } finally {
+                  setIsSubmittingReception(false);
+                }
+              }}
+              className="bg-slate-50 border rounded-lg p-4 space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Select Approved / Delivered PO *
+                </label>
+                <select
+                  required
+                  value={complaintReqId}
+                  onChange={(e) => setComplaintReqId(e.target.value)}
+                  className="w-full border rounded-md p-2.5 text-sm bg-white"
+                >
+                  <option value="">-- Choose PO --</option>
+                  {requisitions
+                    .filter((r) => r.approvalStatus === "APPROVED")
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.title} ({r.site?.name})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Complaint Details (e.g., missing pieces, damaged items) *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={complaintText}
+                  onChange={(e) => setComplaintText(e.target.value)}
+                  placeholder="Describe what is missing or wrong with the delivered materials..."
+                  className="w-full border rounded-md p-2.5 text-sm bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSubmittingReception}
+                className="bg-orange-600 hover:bg-orange-700 text-white px-5 py-2 rounded-md text-sm font-semibold disabled:opacity-50"
+              >
+                {isSubmittingReception ? "Submitting..." : "Submit Complaint"}
+              </button>
+            </form>
+
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold uppercase text-slate-600">Filed Complaints</h3>
+              {requisitions.filter((r) => r.issueReport).length === 0 ? (
+                <p className="text-sm text-slate-500">No complaints filed yet.</p>
+              ) : (
+                requisitions
+                  .filter((r) => r.issueReport)
+                  .map((r) => (
+                    <div key={r.id} className="border border-red-200 bg-red-50 rounded-lg p-4 text-sm space-y-1">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-slate-900">{r.title}</span>
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-800">
+                          {r.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600">Site: {r.site?.name}</p>
+                      <p className="text-red-800 pt-1">{r.issueReport}</p>
+                    </div>
+                  ))
+              )}
+            </div>
           </div>
         )}
 

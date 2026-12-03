@@ -544,8 +544,8 @@ export default function OfficerDashboard() {
                     </thead>
                     <tbody className="divide-y">
                       {filteredRequisitions.map((req) => (
-                        <tr key={req.id} className="hover:bg-slate-50">
-                          <td className="p-3">
+                        <tr key={req.id} className="hover:bg-slate-50 align-middle">
+                          <td className="p-3.5">
                             <p className="font-semibold text-slate-900">{req.title}</p>
                             {req.officerChangeNotice && (
                               <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-2 py-0.5 font-medium mt-1 inline-block">
@@ -559,23 +559,25 @@ export default function OfficerDashboard() {
                             )}
                             {req.issueReport && (
                               <p className="text-xs text-red-600 font-medium mt-1">
-                                ⚠ Issue: {req.issueReport}
+                                ⚠ Complaint: {req.issueReport}
                               </p>
                             )}
                           </td>
-                          <td className="p-3">
-                            <p>{req.site?.name}</p>
+                          <td className="p-3.5">
+                            <p className="font-medium text-slate-800">{req.site?.name}</p>
                             {req.stage && (
                               <span className="text-xs text-slate-500">{req.stage.name}</span>
                             )}
                           </td>
-                          <td className="p-3 text-slate-600">{req.engineer?.email}</td>
-                          <td className="p-3 text-xs text-slate-600">
-                            {req.assignedAdmin?.email || "Not assigned"}
+                          <td className="p-3.5 text-slate-600 text-xs">
+                            {req.engineer?.name || req.engineer?.email}
                           </td>
-                          <td className="p-3">
+                          <td className="p-3.5 text-xs text-slate-600">
+                            {req.assignedAdmin?.name || req.assignedAdmin?.email || "Not assigned"}
+                          </td>
+                          <td className="p-3.5 whitespace-nowrap">
                             <span
-                              className={`px-2 py-1 text-xs font-bold rounded-full ${
+                              className={`px-2.5 py-1 text-xs font-bold rounded-full inline-block ${
                                 req.status === "PENDING"
                                   ? "bg-amber-100 text-amber-800"
                                   : req.status === "PENDING_ADMIN_APPROVAL"
@@ -591,28 +593,33 @@ export default function OfficerDashboard() {
                                   : "bg-red-100 text-red-800"
                               }`}
                             >
-                              {req.status}
+                              {req.status.replace(/_/g, " ")}
                             </span>
                           </td>
-                          <td className="p-3 text-right space-x-2">
-                            <button
-                              onClick={() => handleOpenReviewModal(req)}
-                              className="bg-slate-800 hover:bg-slate-900 text-white text-xs px-3 py-1.5 rounded transition-colors"
-                            >
-                              Review & Edit
-                            </button>
-                            <button
-                              onClick={() => openDispatchModal(req)}
-                              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1.5 rounded transition-colors"
-                            >
-                              Send for Approval
-                            </button>
-                            <button
-                              onClick={() => setPrintableReq(req)}
-                              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded transition-colors"
-                            >
-                              Print PO
-                            </button>
+                          <td className="p-3.5">
+                            <div className="flex flex-wrap justify-end gap-2 whitespace-nowrap">
+                              <button
+                                onClick={() => handleOpenReviewModal(req)}
+                                className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
+                              >
+                                Review &amp; Edit
+                              </button>
+                              {req.approvalStatus !== "APPROVED" &&
+                                !["APPROVED", "ORDERED", "RECEIVED"].includes(req.status) && (
+                                  <button
+                                    onClick={() => openDispatchModal(req)}
+                                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
+                                  >
+                                    Send for Approval
+                                  </button>
+                                )}
+                              <button
+                                onClick={() => setPrintableReq(req)}
+                                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors"
+                              >
+                                Print PO
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
