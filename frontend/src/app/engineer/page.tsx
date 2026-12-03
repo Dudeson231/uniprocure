@@ -10,6 +10,7 @@ interface RequisitionItemInput {
   quantity: number;
   unit: string;
   categoryId: string;
+  categoryName: string;
 }
 
 export default function EngineerDashboard() {
@@ -32,7 +33,7 @@ export default function EngineerDashboard() {
   const [selectedStageId, setSelectedStageId] = useState("");
   const [purposeOfUse, setPurposeOfUse] = useState("");
   const [items, setItems] = useState<RequisitionItemInput[]>([
-    { description: "", quantity: 1, unit: "tons", categoryId: "" },
+    { description: "", quantity: 1, unit: "tons", categoryId: "", categoryName: "" },
   ]);
 
   // Delivery Issue Reporting Modal State
@@ -106,12 +107,14 @@ export default function EngineerDashboard() {
   const selectedStage = availableStages.find((st: any) => st.id === selectedStageId);
 
   const primaryCategory = categories.find((c) => c.id === items[0]?.categoryId);
+  const primaryCategoryLabel =
+    primaryCategory?.name || items[0]?.categoryName?.trim() || "";
   const generatedTitlePreview =
-    primaryCategory && selectedSite
-      ? `${primaryCategory.name} PO - ${selectedSite.name}`
-      : primaryCategory
-      ? `${primaryCategory.name} PO`
-      : "Select a category and site to auto-generate PO title";
+    primaryCategoryLabel && selectedSite
+      ? `${primaryCategoryLabel} PO - ${selectedSite.name}`
+      : primaryCategoryLabel
+      ? `${primaryCategoryLabel} PO`
+      : "Select or enter a category and site to auto-generate PO title";
 
   // Calculate cumulative ordered quantity per category for the selected stage
   const getStageUsedQuantity = (stageId: string, categoryId: string) => {
@@ -129,7 +132,7 @@ export default function EngineerDashboard() {
   const handleAddItemRow = () => {
     setItems([
       ...items,
-      { description: "", quantity: 1, unit: "tons", categoryId: categories[0]?.id || "" },
+      { description: "", quantity: 1, unit: "tons", categoryId: categories[0]?.id || "", categoryName: "" },
     ]);
   };
 
@@ -153,8 +156,12 @@ export default function EngineerDashboard() {
     }
 
     for (const item of items) {
-      if (!item.description.trim() || !item.unit.trim() || !item.categoryId) {
-        alert("Please complete all material fields and select a category for every row.");
+      if (
+        !item.description.trim() ||
+        !item.unit.trim() ||
+        (!item.categoryId && !item.categoryName.trim())
+      ) {
+        alert("Please complete all material fields and select a category (or enter a custom one) for every row.");
         return;
       }
     }
@@ -170,7 +177,7 @@ export default function EngineerDashboard() {
 
       alert(`Requisition "${generatedTitlePreview}" submitted to Officer!`);
       setPurposeOfUse("");
-      setItems([{ description: "", quantity: 1, unit: "tons", categoryId: categories[0]?.id || "" }]);
+      setItems([{ description: "", quantity: 1, unit: "tons", categoryId: categories[0]?.id || "", categoryName: "" }]);
       setActiveTab("history");
       fetchDashboardData();
     } catch (error: any) {
@@ -509,18 +516,26 @@ export default function EngineerDashboard() {
                       key={idx}
                       className="grid grid-cols-12 gap-3 items-end bg-slate-50 p-3 rounded-lg border"
                     >
-                      <div className="col-span-12 md:col-span-3">
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Category * {idx === 0 && "(Sets PO Name)"}
+                      <div className="col-span-12 md:col-span-3 space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-600">
+                          Category {idx === 0 && "(Sets PO Name)"}
                         </label>
                         <select
                           value={item.categoryId}
-                          onChange={(e) => handleItemChange(idx, "categoryId", e.target.value)}
+                          onChange={(e) => {
+                            const updated = [...items];
+                            updated[idx] = {
+                              ...updated[idx],
+                              categoryId: e.target.value,
+                              categoryName: e.target.value ? "" : updated[idx].categoryName,
+                            };
+                            setItems(updated);
+                          }}
                           className="w-full border rounded px-3 py-1.5 text-sm bg-white"
                         >
                           <option value="">
                             {categories.length === 0
-                              ? "-- No categories added by Officer yet --"
+                              ? "-- No Officer categories yet --"
                               : "-- Select Category --"}
                           </option>
                           {categories.map((cat) => (
@@ -530,9 +545,18 @@ export default function EngineerDashboard() {
                           ))}
                         </select>
                         {selectedCat?.description && (
-                          <p className="text-xs text-slate-600 mt-1 bg-blue-50 border border-blue-100 rounded px-2 py-1">
+                          <p className="text-xs text-slate-600 bg-blue-50 border border-blue-100 rounded px-2 py-1">
                             {selectedCat.description}
                           </p>
+                        )}
+                        {!item.categoryId && (
+                          <input
+                            type="text"
+                            value={item.categoryName}
+                            onChange={(e) => handleItemChange(idx, "categoryName", e.target.value)}
+                            placeholder="Optional: type custom category if missed"
+                            className="w-full border border-dashed rounded px-3 py-1.5 text-xs bg-white"
+                          />
                         )}
                       </div>
 

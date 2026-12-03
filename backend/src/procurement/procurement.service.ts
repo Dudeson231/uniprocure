@@ -235,17 +235,33 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
   private async resolveCategoryId(
     tenantId: string,
     categoryId?: string,
+    categoryName?: string,
   ): Promise<string> {
-    if (!categoryId || !categoryId.trim()) {
-      throw new BadRequestException('A valid material category selected from the Officer list is required.');
+    if (categoryId && categoryId.trim()) {
+      const category = await this.prisma.category.findFirst({
+        where: { id: categoryId.trim(), tenantId },
+      });
+      if (!category) {
+        throw new BadRequestException('Selected material category does not exist for this company.');
+      }
+      return category.id;
     }
-    const category = await this.prisma.category.findFirst({
-      where: { id: categoryId.trim(), tenantId },
+
+    const cleanName = (categoryName || '').trim();
+    if (!cleanName) {
+      throw new BadRequestException(
+        'Please select a category from the list or enter an optional custom category.',
+      );
+    }
+
+    const existing = await this.prisma.category.findMany({ where: { tenantId } });
+    const match = existing.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+    if (match) return match.id;
+
+    const created = await this.prisma.category.create({
+      data: { tenantId, name: cleanName },
     });
-    if (!category) {
-      throw new BadRequestException('Selected material category does not exist for this company.');
-    }
-    return category.id;
+    return created.id;
   }
 
   // 1. Engineer creates Requisition (Auto-generated PO title & Stage quota check)
@@ -274,7 +290,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         description: item.description,
         quantity: item.quantity,
         unit: item.unit,
-        categoryId: await this.resolveCategoryId(tenantId, item.categoryId),
+        categoryId: await this.resolveCategoryId(tenantId, item.categoryId, item.categoryName),
       })),
     );
 
@@ -430,6 +446,7 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         const categoryId = await this.resolveCategoryId(
           req.tenantId,
           item.categoryId,
+          item.categoryName,
         );
         return {
           requisitionId,
