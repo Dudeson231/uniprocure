@@ -494,27 +494,38 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         data.purposeOfUse !== undefined ? data.purposeOfUse.trim() : req.purposeOfUse;
       const newSupplierId = data.supplierId || null;
       const parsedTaxCheck = Number((data.tax ?? 0).toFixed(2));
-      const itemsChanged =
-        req.items.length !== resolvedItems.length ||
-        req.items.some((oldIt, idx) => {
+
+      const changes: string[] = [];
+      if (newTitle !== req.title) changes.push('PO Title');
+      if (newPurpose !== req.purposeOfUse) changes.push('Purpose of Use');
+      if (newSupplierId !== req.supplierId) changes.push('Supplier');
+      if (Number(req.tax || 0) !== parsedTaxCheck) changes.push('Tax Rate');
+
+      if (req.items.length !== resolvedItems.length) {
+        changes.push('Line Items');
+      } else {
+        const qtyChanged = req.items.some(
+          (oldIt, idx) => Number(oldIt.quantity) !== Number(resolvedItems[idx]?.quantity),
+        );
+        const priceChanged = req.items.some(
+          (oldIt, idx) =>
+            Number(oldIt.unitPrice || 0) !== Number(resolvedItems[idx]?.unitPrice || 0),
+        );
+        const detailsChanged = req.items.some((oldIt, idx) => {
           const nw = resolvedItems[idx];
           return (
             oldIt.description !== nw.description ||
-            Number(oldIt.quantity) !== Number(nw.quantity) ||
             oldIt.unit !== nw.unit ||
-            oldIt.categoryId !== nw.categoryId ||
-            Number(oldIt.unitPrice || 0) !== Number(nw.unitPrice || 0)
+            oldIt.categoryId !== nw.categoryId
           );
         });
-      const anyAdminEdit =
-        newTitle !== req.title ||
-        newPurpose !== req.purposeOfUse ||
-        newSupplierId !== req.supplierId ||
-        Number(req.tax || 0) !== parsedTaxCheck ||
-        itemsChanged;
+        if (qtyChanged) changes.push('Quantity');
+        if (priceChanged) changes.push('Unit Price');
+        if (detailsChanged) changes.push('Item Details');
+      }
 
-      if (anyAdminEdit) {
-        officerChangeNotice = 'Higher Admin made changes to this PO.';
+      if (changes.length > 0) {
+        officerChangeNotice = `Higher Admin updated: ${changes.join(', ')}.`;
       }
     }
 
@@ -546,6 +557,15 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         supplier: true,
         site: true,
       },
+    });
+  }
+
+  async acknowledgeOfficerNotice(tenantId: string, requisitionId: string) {
+    const req = await this.prisma.requisition.findFirst({ where: { id: requisitionId, tenantId } });
+    if (!req) throw new NotFoundException('Requisition not found');
+    return this.prisma.requisition.update({
+      where: { id: requisitionId },
+      data: { officerChangeNotice: null },
     });
   }
 

@@ -73,6 +73,9 @@ export default function OfficerDashboard() {
   // Printable PO Modal State
   const [printableReq, setPrintableReq] = useState<any>(null);
 
+  // Admin-edited PO popup alerts
+  const [adminEditedAlerts, setAdminEditedAlerts] = useState<any[]>([]);
+
   // Forced password change (temporary password)
   const [newPassword, setNewPassword] = useState("");
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
@@ -138,6 +141,8 @@ export default function OfficerDashboard() {
       setAdmins(adminsData);
       setRequisitions(reqsData);
       setArchivedReqs(archiveData);
+      const editedByAdmin = (reqsData || []).filter((r: any) => Boolean(r.officerChangeNotice));
+      setAdminEditedAlerts(editedByAdmin);
     } catch (error) {
       console.error("Failed to fetch dashboard data", error);
     }
@@ -1373,6 +1378,60 @@ export default function OfficerDashboard() {
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN EDITED PO POPUP */}
+      {adminEditedAlerts.length > 0 && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90] print:hidden">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-black">
+            <div className="flex items-center gap-3 border-b pb-3">
+              <span className="text-2xl">🔔</span>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  PO Edited by Higher Admin
+                </h3>
+                <p className="text-xs text-slate-500">
+                  The following Purchase Order(s) were modified by a Higher Admin:
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {adminEditedAlerts.map((req) => (
+                <div
+                  key={req.id}
+                  className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-sm space-y-1"
+                >
+                  <p className="font-bold text-slate-900">{req.title}</p>
+                  <p className="text-xs text-indigo-800 font-medium">
+                    {req.officerChangeNotice}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={async () => {
+                  try {
+                    await Promise.all(
+                      adminEditedAlerts.map((req) =>
+                        api.patch(`/procurement/requisitions/${req.id}/acknowledge-officer-notice`, {})
+                      )
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  setAdminEditedAlerts([]);
+                  fetchData();
+                }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
+              >
+                Got it
+              </button>
             </div>
           </div>
         </div>
