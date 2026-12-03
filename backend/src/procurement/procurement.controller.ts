@@ -33,9 +33,43 @@ export class ProcurementController {
   updateSite(
     @Request() req: any,
     @Param('siteId') siteId: string,
-    @Body('usesStages') usesStages: boolean,
+    @Body() body: { usesStages?: boolean; name?: string },
   ) {
-    return this.procurementService.updateSiteUsesStages(req.user.tenantId, siteId, Boolean(usesStages));
+    return this.procurementService.updateSiteUsesStages(req.user.tenantId, siteId, body);
+  }
+
+  @Patch('sites/:siteId/stop-orders')
+  stopSiteOrders(
+    @Request() req: any,
+    @Param('siteId') siteId: string,
+    @Body('stopped') stopped: boolean,
+  ) {
+    return this.procurementService.toggleSiteOrdersStopped(req.user.tenantId, siteId, Boolean(stopped));
+  }
+
+  @Patch('sites/:siteId/complete-archive')
+  completeAndArchiveSite(@Request() req: any, @Param('siteId') siteId: string) {
+    return this.procurementService.completeAndArchiveSite(req.user.tenantId, siteId);
+  }
+
+  @Patch('sites/:siteId/unarchive')
+  unarchiveSite(@Request() req: any, @Param('siteId') siteId: string) {
+    return this.procurementService.unarchiveSite(req.user.tenantId, siteId);
+  }
+
+  @Get('sites/archived')
+  getArchivedSites(@Request() req: any) {
+    return this.procurementService.getArchivedSites(req.user.tenantId);
+  }
+
+  @Get('site-notices')
+  getSiteNotices(@Request() req: any) {
+    return this.procurementService.getSiteNotices(req.user.tenantId, req.user.roleId, req.user.sub);
+  }
+
+  @Patch('sites/:siteId/acknowledge-notice')
+  acknowledgeSiteNotice(@Request() req: any, @Param('siteId') siteId: string) {
+    return this.procurementService.acknowledgeSiteNotice(req.user.tenantId, siteId, req.user.roleId);
   }
 
   @Get('sites')

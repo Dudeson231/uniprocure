@@ -18,19 +18,118 @@ export class ProcurementService {
     });
   }
 
-  async updateSiteUsesStages(tenantId: string, siteId: string, usesStages: boolean) {
+  async updateSiteUsesStages(
+    tenantId: string,
+    siteId: string,
+    data: { usesStages?: boolean; name?: string },
+  ) {
+    const site = await this.prisma.site.findFirst({ where: { id: siteId, tenantId } });
+    if (!site) throw new NotFoundException('Site not found');
+    const nameChanged = data.name !== undefined && data.name.trim() && data.name.trim() !== site.name;
+    return this.prisma.site.update({
+      where: { id: siteId },
+      data: {
+        ...(data.usesStages !== undefined ? { usesStages: data.usesStages } : {}),
+        ...(nameChanged ? { name: data.name!.trim(), adminSiteNotice: `Site "${site.name}" was edited to "${data.name!.trim()}".` } : {}),
+      },
+    });
+  }
+
+  async toggleSiteOrdersStopped(tenantId: string, siteId: string, stopped: boolean) {
     const site = await this.prisma.site.findFirst({ where: { id: siteId, tenantId } });
     if (!site) throw new NotFoundException('Site not found');
     return this.prisma.site.update({
       where: { id: siteId },
-      data: { usesStages },
+      data: {
+        isOrdersStopped: stopped,
+        engineerStopNotice: stopped,
+        adminSiteNotice: stopped
+          ? `PO orders have been stopped for site "${site.name}".`
+          : `PO orders have been resumed for site "${site.name}".`,
+      },
+    });
+  }
+
+  async completeAndArchiveSite(tenantId: string, siteId: string) {
+    const site = await this.prisma.site.findFirst({ where: { id: siteId, tenantId } });
+    if (!site) throw new NotFoundException('Site not found');
+    return this.prisma.site.update({
+      where: { id: siteId },
+      data: { isCompleted: true, isArchived: true, engineerStopNotice: false },
+    });
+  }
+
+  async unarchiveSite(tenantId: string, siteId: string) {
+    const site = await this.prisma.site.findFirst({ where: { id: siteId, tenantId } });
+    if (!site) throw new NotFoundException('Site not found');
+    return this.prisma.site.update({
+      where: { id: siteId },
+      data: {
+        isCompleted: false,
+        isArchived: false,
+        adminSiteNotice: `Completed site "${site.name}" was retrieved from archive for edits.`,
+      },
+    });
+  }
+
+  async getArchivedSites(tenantId: string) {
+    return this.prisma.site.findMany({
+      where: { tenantId, isArchived: true },
+      include: {
+        stages: { include: { limits: { include: { category: true } } } },
+        requisitions: {
+          where: { isDeleted: false },
+          include: {
+            items: { include: { category: true } },
+            supplier: true,
+            engineer: { select: { id: true, email: true, name: true } },
+            assignedAdmin: { select: { id: true, email: true, name: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  async getSiteNotices(tenantId: string, roleId: string, userId: string) {
+    if (roleId === 'ROLE_ADMIN') {
+      return this.prisma.site.findMany({
+        where: { tenantId, adminSiteNotice: { not: null } },
+        select: { id: true, name: true, adminSiteNotice: true, isOrdersStopped: true },
+      });
+    }
+    if (roleId === 'ROLE_ENGINEER') {
+      const userSites = await this.prisma.userSite.findMany({
+        where: {
+          userId,
+          site: { tenantId, engineerStopNotice: true, isCompleted: false, isArchived: false },
+        },
+        include: { site: { select: { id: true, name: true, isOrdersStopped: true } } },
+      });
+      return userSites.map((us) => us.site);
+    }
+    return [];
+  }
+
+  async acknowledgeSiteNotice(tenantId: string, siteId: string, roleId: string) {
+    const site = await this.prisma.site.findFirst({ where: { id: siteId, tenantId } });
+    if (!site) throw new NotFoundException('Site not found');
+    return this.prisma.site.update({
+      where: { id: siteId },
+      data:
+        roleId === 'ROLE_ADMIN'
+          ? { adminSiteNotice: null }
+          : roleId === 'ROLE_ENGINEER'
+          ? { engineerStopNotice: false }
+          : {},
     });
   }
 
   async getSites(tenantId: string, userId?: string, isOfficerOrAdmin = false) {
     if (isOfficerOrAdmin) {
       return this.prisma.site.findMany({
-        where: { tenantId },
+        where: { tenantId, isArchived: false },
         include: {
           stages: {
             include: {
@@ -40,9 +139,12 @@ export class ProcurementService {
         },
       });
     }
-    // Engineers only see assigned sites
+    // Engineers only see active (non-completed, non-archived) assigned sites
     const userSites = await this.prisma.userSite.findMany({
-      where: { userId },
+      where: {
+        userId,
+        site: { isCompleted: false, isArchived: false },
+      },
       include: {
         site: {
           include: {
@@ -305,6 +407,13 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       this.prisma.category.findUnique({ where: { id: resolvedItems[0].categoryId } }),
       this.prisma.site.findUnique({ where: { id: data.siteId } }),
     ]);
+
+    if (!site || site.isCompleted || site.isArchived) {
+      throw new BadRequestException('This site is completed or archived and no longer accepts POs.');
+    }
+    if (site.isOrdersStopped) {
+      throw new BadRequestException('PO orders have been stopped for this site by the Procurement Officer.');
+    }
 
     const categoryPrefix =
       firstCategory && firstCategory.name.toLowerCase() !== 'general'

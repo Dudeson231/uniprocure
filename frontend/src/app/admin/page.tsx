@@ -52,9 +52,10 @@ export default function AdminDashboard() {
   const [rejectingReq, setRejectingReq] = useState<any>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
-  // Officer-edited & deleted PO notifications
+  // Officer-edited, deleted PO, & site notifications
   const [officerEditedAlerts, setOfficerEditedAlerts] = useState<any[]>([]);
   const [deletedAlerts, setDeletedAlerts] = useState<any[]>([]);
+  const [siteAlerts, setSiteAlerts] = useState<any[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
@@ -78,7 +79,7 @@ export default function AdminDashboard() {
   const fetchData = async () => {
     if (!token) return;
     try {
-      const [reqsData, archiveData, catsData, supsData, adminsData, officersData, deletedData] = await Promise.all([
+      const [reqsData, archiveData, catsData, supsData, adminsData, officersData, deletedData, siteNoticeData] = await Promise.all([
         api.get("/procurement/requisitions?isArchived=false"),
         api.get("/procurement/archive"),
         api.get("/procurement/categories"),
@@ -86,6 +87,7 @@ export default function AdminDashboard() {
         api.get("/procurement/admins"),
         api.get("/procurement/officers"),
         api.get("/procurement/deleted-notices"),
+        api.get("/procurement/site-notices"),
       ]);
       setAdmins(adminsData);
       setOfficers(officersData);
@@ -94,6 +96,7 @@ export default function AdminDashboard() {
       setCategories(catsData);
       setSuppliers(supsData);
       setDeletedAlerts(deletedData || []);
+      setSiteAlerts(siteNoticeData || []);
 
       const editedForAdmin = (reqsData || []).filter(
         (r: any) =>
@@ -290,9 +293,9 @@ export default function AdminDashboard() {
           >
             <span>🔔</span>
             <span className="hidden sm:inline">Notifications</span>
-            {officerEditedAlerts.length + deletedAlerts.length > 0 && (
+            {officerEditedAlerts.length + deletedAlerts.length + siteAlerts.length > 0 && (
               <span className="bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none">
-                {officerEditedAlerts.length + deletedAlerts.length}
+                {officerEditedAlerts.length + deletedAlerts.length + siteAlerts.length}
               </span>
             )}
           </button>
@@ -301,7 +304,7 @@ export default function AdminDashboard() {
             <div className="absolute right-0 top-12 w-96 max-w-[90vw] bg-white text-slate-900 rounded-xl shadow-2xl border z-50 p-4 space-y-3">
               <div className="flex justify-between items-center border-b pb-2">
                 <h3 className="font-bold text-sm">Notifications</h3>
-                {officerEditedAlerts.length + deletedAlerts.length > 0 && (
+                {officerEditedAlerts.length + deletedAlerts.length + siteAlerts.length > 0 && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -319,12 +322,16 @@ export default function AdminDashboard() {
                               {}
                             )
                           ),
+                          ...siteAlerts.map((s) =>
+                            api.patch(`/procurement/sites/${s.id}/acknowledge-notice`, {})
+                          ),
                         ]);
                       } catch {
                         // ignore
                       }
                       setOfficerEditedAlerts([]);
                       setDeletedAlerts([]);
+                      setSiteAlerts([]);
                       setShowNotifications(false);
                       fetchData();
                     }}
@@ -335,12 +342,26 @@ export default function AdminDashboard() {
                 )}
               </div>
 
-              {officerEditedAlerts.length + deletedAlerts.length === 0 ? (
+              {officerEditedAlerts.length + deletedAlerts.length + siteAlerts.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4 text-center">
-                  No new PO notifications.
+                  No new notifications.
                 </p>
               ) : (
                 <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {siteAlerts.map((s) => (
+                    <div
+                      key={`site-${s.id}`}
+                      className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1"
+                    >
+                      <div className="flex justify-between items-center gap-2">
+                        <p className="font-bold text-xs text-slate-900">{s.name}</p>
+                        <span className="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-semibold">
+                          Site Update
+                        </span>
+                      </div>
+                      <p className="text-xs text-amber-900">{s.adminSiteNotice}</p>
+                    </div>
+                  ))}
                   {deletedAlerts.map((req) => (
                     <div
                       key={`del-${req.id}`}

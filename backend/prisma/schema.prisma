@@ -45,11 +45,16 @@ model User {
 // --- CORE PROCUREMENT MODELS ---
 
 model Site {
-  id           String        @id @default(uuid())
-  tenantId     String
-  name         String
-  usesStages   Boolean       @default(false)
-  createdAt    DateTime      @default(now())
+  id                 String        @id @default(uuid())
+  tenantId           String
+  name               String
+  usesStages         Boolean       @default(false)
+  isOrdersStopped    Boolean       @default(false)
+  isCompleted        Boolean       @default(false)
+  isArchived         Boolean       @default(false)
+  adminSiteNotice    String?
+  engineerStopNotice Boolean       @default(false)
+  createdAt          DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
   company      Company       @relation(fields: [tenantId], references: [id], onDelete: Cascade)

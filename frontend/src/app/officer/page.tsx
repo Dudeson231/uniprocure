@@ -34,6 +34,18 @@ export default function OfficerDashboard() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [siteFilter, setSiteFilter] = useState("");
 
+  // PO Archive 4 Filters (Site, Category, Date, Supplier)
+  const [archiveSiteFilter, setArchiveSiteFilter] = useState("");
+  const [archiveCategoryFilter, setArchiveCategoryFilter] = useState("");
+  const [archiveDateFilter, setArchiveDateFilter] = useState("");
+  const [archiveSupplierFilter, setArchiveSupplierFilter] = useState("");
+
+  // Completed Sites Archive & Site Editing
+  const [archivedSites, setArchivedSites] = useState<any[]>([]);
+  const [viewingArchivedSite, setViewingArchivedSite] = useState<any>(null);
+  const [editingSite, setEditingSite] = useState<any>(null);
+  const [editSiteName, setEditSiteName] = useState("");
+
   // Site, Stage & Limit Form States
   const [newSiteName, setNewSiteName] = useState("");
   const [newSiteUsesStages, setNewSiteUsesStages] = useState(false);
@@ -131,6 +143,7 @@ export default function OfficerDashboard() {
         reqsData,
         archiveData,
         deletedData,
+        archivedSitesData,
       ] = await Promise.all([
         api.get("/procurement/sites"),
         api.get("/procurement/categories"),
@@ -140,6 +153,7 @@ export default function OfficerDashboard() {
         api.get("/procurement/requisitions?isArchived=false"),
         api.get("/procurement/archive"),
         api.get("/procurement/deleted-notices"),
+        api.get("/procurement/sites/archived"),
       ]);
 
       setSites(sitesData);
@@ -150,6 +164,7 @@ export default function OfficerDashboard() {
       setRequisitions(reqsData);
       setArchivedReqs(archiveData);
       setDeletedPOs(deletedData || []);
+      setArchivedSites(archivedSitesData || []);
       const editedByAdmin = (reqsData || []).filter((r: any) => Boolean(r.officerChangeNotice));
       setAdminEditedAlerts(editedByAdmin);
     } catch (error) {
@@ -433,6 +448,7 @@ export default function OfficerDashboard() {
             { id: "requisitions", label: `Requisitions (${requisitions.length})` },
             { id: "archive", label: `PO Archive (${archivedReqs.length})` },
             { id: "sites", label: "Sites & Stage Limits" },
+            { id: "siteArchive", label: `Completed Sites (${archivedSites.length})` },
             { id: "categories", label: "Categories" },
             { id: "suppliers", label: "Suppliers" },
             { id: "engineers", label: "Engineers" },
@@ -685,14 +701,100 @@ export default function OfficerDashboard() {
           )}
 
           {/* ARCHIVE TAB */}
-          {activeTab === "archive" && (
+          {activeTab === "archive" && (() => {
+            const filteredArchive = archivedReqs.filter((req) => {
+              if (archiveSiteFilter && req.siteId !== archiveSiteFilter) return false;
+              if (
+                archiveCategoryFilter &&
+                !(req.items || []).some((it: any) => it.categoryId === archiveCategoryFilter)
+              ) {
+                return false;
+              }
+              if (archiveSupplierFilter && req.supplierId !== archiveSupplierFilter) return false;
+              if (archiveDateFilter) {
+                const rawDate = req.receivedByEngineerAt || req.createdAt;
+                const iso = rawDate ? new Date(rawDate).toISOString().slice(0, 10) : "";
+                if (iso !== archiveDateFilter) return false;
+              }
+              return true;
+            });
+
+            return (
             <div className="space-y-4">
               <p className="text-sm text-slate-600">
                 Completed Purchase Orders approved by Admin and marked as received by the Field Engineer.
               </p>
-              {archivedReqs.length === 0 ? (
+
+              {/* 4 Filters: Site, Category, Date, Supplier */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-lg border">
+                <select
+                  value={archiveSiteFilter}
+                  onChange={(e) => setArchiveSiteFilter(e.target.value)}
+                  className="border rounded px-3 py-2 text-xs bg-white"
+                >
+                  <option value="">All Sites</option>
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                  {archivedSites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (Completed)
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={archiveCategoryFilter}
+                  onChange={(e) => setArchiveCategoryFilter(e.target.value)}
+                  className="border rounded px-3 py-2 text-xs bg-white"
+                >
+                  <option value="">All Categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="date"
+                  value={archiveDateFilter}
+                  onChange={(e) => setArchiveDateFilter(e.target.value)}
+                  className="border rounded px-3 py-2 text-xs bg-white"
+                />
+
+                <select
+                  value={archiveSupplierFilter}
+                  onChange={(e) => setArchiveSupplierFilter(e.target.value)}
+                  className="border rounded px-3 py-2 text-xs bg-white"
+                >
+                  <option value="">All Suppliers</option>
+                  {suppliers.map((sup) => (
+                    <option key={sup.id} value={sup.id}>
+                      {sup.name}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchiveSiteFilter("");
+                    setArchiveCategoryFilter("");
+                    setArchiveDateFilter("");
+                    setArchiveSupplierFilter("");
+                  }}
+                  className="border bg-white hover:bg-slate-100 rounded px-3 py-2 text-xs font-semibold text-slate-700"
+                >
+                  Clear Filters
+                </button>
+              </div>
+
+              {filteredArchive.length === 0 ? (
                 <div className="text-center py-12 bg-slate-50 border border-dashed rounded-lg text-slate-500">
-                  No archived Purchase Orders yet.
+                  No archived Purchase Orders match the selected filters.
                 </div>
               ) : (
                 <div className="overflow-x-auto border rounded-lg">
@@ -701,23 +803,25 @@ export default function OfficerDashboard() {
                       <tr>
                         <th className="p-3">PO Title</th>
                         <th className="p-3">Site</th>
+                        <th className="p-3">Supplier</th>
                         <th className="p-3">Engineer</th>
                         <th className="p-3">Received Date</th>
                         <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {archivedReqs.map((req) => (
+                      {filteredArchive.map((req) => (
                         <tr key={req.id}>
                           <td className="p-3 font-semibold">{req.title}</td>
                           <td className="p-3">{req.site?.name}</td>
-                          <td className="p-3">{req.engineer?.email}</td>
+                          <td className="p-3 text-xs text-slate-600">{req.supplier?.name || "—"}</td>
+                          <td className="p-3">{req.engineer?.name || req.engineer?.email}</td>
                           <td className="p-3 text-xs text-slate-500">
                             {req.receivedByEngineerAt
                               ? new Date(req.receivedByEngineerAt).toLocaleDateString()
                               : "Confirmed"}
                           </td>
-                          <td className="p-3 text-right space-x-2">
+                          <td className="p-3 text-right space-x-2 whitespace-nowrap">
                             <button
                               onClick={() => setPrintableReq(req)}
                               className="bg-slate-700 text-white text-xs px-3 py-1.5 rounded"
@@ -728,7 +832,7 @@ export default function OfficerDashboard() {
                               onClick={() => handleUnarchive(req.id)}
                               className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded"
                             >
-                              Retrieve & Edit
+                              Retrieve &amp; Edit
                             </button>
                           </td>
                         </tr>
@@ -738,7 +842,8 @@ export default function OfficerDashboard() {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* SITES & STAGE LIMITS TAB */}
           {activeTab === "sites" && (() => {
@@ -892,33 +997,99 @@ export default function OfficerDashboard() {
                 <div className="space-y-4">
                   {sites.map((site) => (
                     <div key={site.id} className="p-4 border rounded-lg space-y-2">
-                      <div className="flex justify-between items-center gap-2">
-                        <p className="font-bold text-slate-900">{site.name}</p>
-                        {site.usesStages || (site.stages && site.stages.length > 0) ? (
-                          <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full font-medium">
-                            {site.stages?.length || 0} Stages
-                          </span>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-medium">
-                              No stages
+                      <div className="flex flex-wrap justify-between items-center gap-3">
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-slate-900">{site.name}</p>
+                          {site.isOrdersStopped && (
+                            <span className="text-xs bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full font-semibold">
+                              ⛔ PO Orders Stopped
                             </span>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  await api.patch(`/procurement/sites/${site.id}`, { usesStages: true });
-                                  fetchData();
-                                } catch {
-                                  alert("Failed to enable stages.");
-                                }
-                              }}
-                              className="text-xs text-blue-600 hover:underline font-medium"
-                            >
-                              Enable stages
-                            </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {site.usesStages || (site.stages && site.stages.length > 0) ? (
+                            <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full font-medium">
+                              {site.stages?.length || 0} Stages
+                            </span>
+                          ) : (
+                            <>
+                              <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-medium">
+                                No stages
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await api.patch(`/procurement/sites/${site.id}`, { usesStages: true });
+                                    fetchData();
+                                  } catch {
+                                    alert("Failed to enable stages.");
+                                  }
+                                }}
+                                className="text-xs text-blue-600 hover:underline font-medium"
+                              >
+                                Enable stages
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await api.patch(`/procurement/sites/${site.id}/stop-orders`, {
+                                  stopped: !site.isOrdersStopped,
+                                });
+                                alert(
+                                  !site.isOrdersStopped
+                                    ? `PO orders stopped for ${site.name}. Engineer and Higher Admin have been notified.`
+                                    : `PO orders resumed for ${site.name}.`
+                                );
+                                fetchData();
+                              } catch {
+                                alert("Failed to update site order status.");
+                              }
+                            }}
+                            className={`text-xs px-3 py-1 rounded font-semibold ${
+                              site.isOrdersStopped
+                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                : "bg-orange-600 hover:bg-orange-700 text-white"
+                            }`}
+                          >
+                            {site.isOrdersStopped ? "Resume PO Orders" : "Stop PO Orders"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSite(site);
+                              setEditSiteName(site.name);
+                            }}
+                            className="text-xs bg-slate-700 hover:bg-slate-800 text-white px-3 py-1 rounded font-semibold"
+                          >
+                            Edit Site
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (
+                                !confirm(
+                                  `Mark "${site.name}" as completed and move to Completed Sites Archive? Engineers will lose access to it.`
+                                )
+                              ) {
+                                return;
+                              }
+                              try {
+                                await api.patch(`/procurement/sites/${site.id}/complete-archive`, {});
+                                alert(`"${site.name}" marked as completed and archived.`);
+                                fetchData();
+                              } catch {
+                                alert("Failed to archive site.");
+                              }
+                            }}
+                            className="text-xs bg-slate-900 hover:bg-black text-white px-3 py-1 rounded font-semibold"
+                          >
+                            Complete &amp; Archive
+                          </button>
+                        </div>
                       </div>
                       {site.stages?.length > 0 && (
                         <div className="pl-4 border-l-2 border-slate-200 space-y-2 mt-2">
@@ -950,6 +1121,62 @@ export default function OfficerDashboard() {
             </div>
             );
           })()}
+
+          {/* COMPLETED SITES ARCHIVE TAB */}
+          {activeTab === "siteArchive" && (
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600">
+                Completed construction sites. Engineers no longer have access to these sites. You can view all POs for a completed site (read-only) or retrieve the site to make edits.
+              </p>
+              {archivedSites.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 border border-dashed rounded-lg text-slate-500">
+                  No completed sites archived yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {archivedSites.map((site) => (
+                    <div
+                      key={site.id}
+                      className="p-4 border rounded-lg bg-slate-50 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">{site.name}</p>
+                        <p className="text-xs text-slate-500">
+                          {site.requisitions?.length || 0} PO(s) recorded
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setViewingArchivedSite(site)}
+                          className="bg-slate-800 hover:bg-slate-900 text-white text-xs px-3 py-1.5 rounded font-semibold"
+                        >
+                          View POs (Read-Only)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.patch(`/procurement/sites/${site.id}/unarchive`, {});
+                              alert(
+                                `"${site.name}" retrieved to active sites! Higher Admin has been notified.`
+                              );
+                              fetchData();
+                            } catch {
+                              alert("Failed to retrieve site.");
+                            }
+                          }}
+                          className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded font-semibold"
+                        >
+                          Retrieve Site for Edits
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* CATEGORIES TAB */}
           {activeTab === "categories" && (
@@ -1441,6 +1668,126 @@ export default function OfficerDashboard() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* COMPLETED SITE POs READ-ONLY MODAL */}
+      {viewingArchivedSite && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 print:hidden">
+          <div className="bg-white rounded-xl max-w-4xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl text-black">
+            <div className="flex justify-between items-center border-b pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {viewingArchivedSite.name} — Completed Site POs (Read-Only)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Viewing archived site Purchase Orders without editing.
+                </p>
+              </div>
+              <button
+                onClick={() => setViewingArchivedSite(null)}
+                className="text-slate-400 hover:text-black font-bold text-xl"
+              >
+                ✕
+              </button>
+            </div>
+
+            {(!viewingArchivedSite.requisitions || viewingArchivedSite.requisitions.length === 0) ? (
+              <p className="text-sm text-slate-500 py-6 text-center">
+                No Purchase Orders were created for this site.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {viewingArchivedSite.requisitions.map((req: any) => (
+                  <div key={req.id} className="border rounded-lg p-4 bg-slate-50 space-y-2 text-xs">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-sm text-slate-900">{req.title}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 font-semibold">
+                        {req.status}
+                      </span>
+                    </div>
+                    <p className="text-slate-600">
+                      Engineer: {req.engineer?.name || req.engineer?.email} • Supplier:{" "}
+                      {req.supplier?.name || "—"} • Date:{" "}
+                      {new Date(req.createdAt).toLocaleDateString()}
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>Purpose:</strong> {req.purposeOfUse}
+                    </p>
+                    <table className="w-full text-left border-t pt-1">
+                      <thead>
+                        <tr className="text-slate-500 uppercase">
+                          <th className="py-1">Item</th>
+                          <th className="py-1">Category</th>
+                          <th className="py-1">Qty</th>
+                          <th className="py-1 text-right">Total (₦)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {(req.items || []).map((it: any) => (
+                          <tr key={it.id}>
+                            <td className="py-1 font-medium">{it.description}</td>
+                            <td className="py-1">{it.category?.name || "—"}</td>
+                            <td className="py-1">
+                              {it.quantity} {it.unit}
+                            </td>
+                            <td className="py-1 text-right">{formatNGN(it.totalPrice || 0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* EDIT SITE NAME MODAL */}
+      {editingSite && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 print:hidden">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editSiteName.trim()) return;
+              try {
+                await api.patch(`/procurement/sites/${editingSite.id}`, {
+                  name: editSiteName.trim(),
+                });
+                alert("Site updated! Higher Admin has been notified.");
+                setEditingSite(null);
+                fetchData();
+              } catch {
+                alert("Failed to update site.");
+              }
+            }}
+            className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-black"
+          >
+            <h3 className="text-lg font-bold">Edit Site</h3>
+            <input
+              type="text"
+              required
+              value={editSiteName}
+              onChange={(e) => setEditSiteName(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingSite(null)}
+                className="px-4 py-2 border rounded-lg text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold"
+              >
+                Save Site
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

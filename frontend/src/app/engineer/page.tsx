@@ -50,6 +50,7 @@ export default function EngineerDashboard() {
   const [complaintReqId, setComplaintReqId] = useState("");
   const [complaintText, setComplaintText] = useState("");
   const [deletedNotices, setDeletedNotices] = useState<any[]>([]);
+  const [siteStopNotices, setSiteStopNotices] = useState<any[]>([]);
   const [profileName, setProfileName] = useState(user?.name || "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
@@ -93,16 +94,18 @@ export default function EngineerDashboard() {
   const fetchDashboardData = async () => {
     if (!token) return;
     try {
-      const [sitesData, categoriesData, reqsData, deletedData] = await Promise.all([
+      const [sitesData, categoriesData, reqsData, deletedData, siteNoticesData] = await Promise.all([
         api.get("/procurement/sites"),
         api.get("/procurement/categories"),
         api.get("/procurement/requisitions"),
         api.get("/procurement/deleted-notices"),
+        api.get("/procurement/site-notices"),
       ]);
       setAssignedSites(sitesData);
       setCategories(categoriesData);
       setRequisitions(reqsData);
       setDeletedNotices(deletedData || []);
+      setSiteStopNotices(siteNoticesData || []);
     } catch (error) {
       console.error("Failed to load engineer dashboard data", error);
     }
@@ -486,6 +489,39 @@ export default function EngineerDashboard() {
       )}
 
       <main className="max-w-6xl w-full mx-auto p-6 flex-1 text-black">
+        {siteStopNotices.length > 0 && (
+          <div className="mb-6 bg-orange-50 border border-orange-200 rounded-xl p-4 space-y-2">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-bold text-orange-900">
+                ⛔ PO Orders Stopped by Procurement Officer
+              </h3>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await Promise.all(
+                      siteStopNotices.map((s) =>
+                        api.patch(`/procurement/sites/${s.id}/acknowledge-notice`, {})
+                      )
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  setSiteStopNotices([]);
+                }}
+                className="text-xs font-semibold text-orange-800 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+            {siteStopNotices.map((s) => (
+              <p key={s.id} className="text-xs text-orange-900">
+                PO orders for <strong>{s.name}</strong> have been stopped. You cannot submit new POs for this site.
+              </p>
+            ))}
+          </div>
+        )}
+
         {deletedNotices.length > 0 && (
           <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4 space-y-2">
             <div className="flex justify-between items-center">
@@ -598,8 +634,8 @@ export default function EngineerDashboard() {
                     >
                       <option value="">-- Choose Assigned Site --</option>
                       {assignedSites.map((site) => (
-                        <option key={site.id} value={site.id}>
-                          {site.name}
+                        <option key={site.id} value={site.id} disabled={site.isOrdersStopped}>
+                          {site.name} {site.isOrdersStopped ? "(PO Orders Stopped)" : ""}
                         </option>
                       ))}
                     </select>
