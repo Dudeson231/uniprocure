@@ -403,7 +403,7 @@ export default function OfficerDashboard() {
   if (!mounted || !token) return null;
 
   return (
-    <div className="min-h-screen bg-gray-100 flex print:bg-white">
+    <div className="min-h-screen bg-gray-100 flex print:block print:bg-white">
       {/* Sidebar (Hidden on Print) */}
       <aside className="w-64 bg-slate-900 text-white flex flex-col print:hidden">
         <div className="p-6 border-b border-slate-700">
@@ -449,7 +449,7 @@ export default function OfficerDashboard() {
       </aside>
 
       {/* Main Area */}
-      <main className="flex-1 p-8 text-black print:p-0">
+      <main className={`flex-1 p-8 text-black ${printableReq ? "print:hidden" : "print:p-0"}`}>
         <header className="flex justify-between items-center mb-8 print:hidden">
           <h1 className="text-3xl font-bold capitalize">{activeTab.replace("-", " ")}</h1>
           <div className="bg-white px-4 py-2 rounded-full shadow text-sm font-medium">
@@ -1472,8 +1472,8 @@ export default function OfficerDashboard() {
 
       {/* PRINTABLE A4 PURCHASE ORDER MODAL (NGN) */}
       {printableReq && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 print:p-0 print:static print:bg-white">
-          <div className="bg-white rounded-xl max-w-4xl w-full p-8 space-y-6 max-h-[95vh] overflow-y-auto print:max-h-none print:overflow-visible print:shadow-none print:w-full print:p-0">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 print:p-0 print:static print:block print:bg-white">
+          <div className="bg-white rounded-xl max-w-4xl w-full p-8 space-y-6 max-h-[95vh] overflow-y-auto print:max-w-none print:max-h-none print:overflow-visible print:shadow-none print:w-full print:p-0 print:rounded-none">
             <div className="flex justify-between items-center border-b pb-4 print:hidden">
               <h2 className="text-lg font-bold">A4 Purchase Order Document</h2>
               <div className="space-x-3">
