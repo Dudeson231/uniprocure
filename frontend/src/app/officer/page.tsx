@@ -1564,20 +1564,20 @@ export default function OfficerDashboard() {
                 <div className="grid grid-cols-3 gap-8 text-center text-xs">
                   <div>
                     <div className="border-b border-slate-400 h-12 mb-2"></div>
-                    <p className="font-bold text-slate-800">Field Engineer Signature</p>
-                    <p className="text-slate-400 text-[10px]">{printableReq.engineer?.email}</p>
+                    <p className="font-bold text-slate-800">Higher Admin</p>
+                    <p className="text-slate-400 text-[10px]">
+                      {printableReq.assignedAdmin?.email || "Final Authorization"}
+                    </p>
+                  </div>
+                  <div>
+                    <div className="border-b border-slate-400 h-12 mb-2"></div>
+                    <p className="font-bold text-slate-800">Accounting</p>
+                    <p className="text-slate-400 text-[10px]">Financial Clearance</p>
                   </div>
                   <div>
                     <div className="border-b border-slate-400 h-12 mb-2"></div>
                     <p className="font-bold text-slate-800">Procurement Officer</p>
-                    <p className="text-slate-400 text-[10px]">Verification & Pricing</p>
-                  </div>
-                  <div>
-                    <div className="border-b border-slate-400 h-12 mb-2"></div>
-                    <p className="font-bold text-slate-800">Higher Admin Approver</p>
-                    <p className="text-slate-400 text-[10px]">
-                      {printableReq.assignedAdmin?.email || "Final Authorization"}
-                    </p>
+                    <p className="text-slate-400 text-[10px]">{user?.email || "Verification & Pricing"}</p>
                   </div>
                 </div>
               </div>
