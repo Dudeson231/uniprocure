@@ -179,8 +179,8 @@ export class ProcurementController {
 
   // Officer & Admin edit items, quantities, supplier, and NGN pricing
   @Patch('requisitions/:id/review')
-  reviewRequisition(@Param('id') id: string, @Body() body: any) {
-    return this.procurementService.reviewRequisition(id, body);
+  reviewRequisition(@Request() req: any, @Param('id') id: string, @Body() body: any) {
+    return this.procurementService.reviewRequisition(id, body, req.user.roleId);
   }
 
   // Officer sends PO to 1 of 2 Admins for approval

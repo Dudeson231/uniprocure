@@ -442,8 +442,12 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         unitPrice: number;
       }>;
     },
+    reviewerRole?: string,
   ) {
-    const req = await this.prisma.requisition.findUnique({ where: { id: requisitionId } });
+    const req = await this.prisma.requisition.findUnique({
+      where: { id: requisitionId },
+      include: { items: true },
+    });
     if (!req) throw new NotFoundException('Requisition not found');
 
     const resolvedItems = await Promise.all(
@@ -467,6 +471,53 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
       }),
     );
 
+    // Detect if item quantities changed (for Engineer notification after approval)
+    const quantityChanged =
+      req.items.length !== resolvedItems.length ||
+      req.items.some((oldIt, idx) => Number(oldIt.quantity) !== Number(resolvedItems[idx]?.quantity));
+
+    let engineerChangeNotice = req.engineerChangeNotice;
+    if (quantityChanged) {
+      const actor = reviewerRole === 'ROLE_ADMIN' ? 'Higher Admin' : 'Procurement Officer';
+      if (engineerChangeNotice && !engineerChangeNotice.includes(actor)) {
+        engineerChangeNotice = 'Procurement Officer and Higher Admin updated item quantities on this PO.';
+      } else {
+        engineerChangeNotice = `${actor} updated item quantities on this PO.`;
+      }
+    }
+
+    // Detect if Admin made any changes (for Officer notification)
+    let officerChangeNotice = req.officerChangeNotice;
+    if (reviewerRole === 'ROLE_ADMIN') {
+      const newTitle = data.title !== undefined && data.title.trim() ? data.title.trim() : req.title;
+      const newPurpose =
+        data.purposeOfUse !== undefined ? data.purposeOfUse.trim() : req.purposeOfUse;
+      const newSupplierId = data.supplierId || null;
+      const parsedTaxCheck = Number((data.tax ?? 0).toFixed(2));
+      const itemsChanged =
+        req.items.length !== resolvedItems.length ||
+        req.items.some((oldIt, idx) => {
+          const nw = resolvedItems[idx];
+          return (
+            oldIt.description !== nw.description ||
+            Number(oldIt.quantity) !== Number(nw.quantity) ||
+            oldIt.unit !== nw.unit ||
+            oldIt.categoryId !== nw.categoryId ||
+            Number(oldIt.unitPrice || 0) !== Number(nw.unitPrice || 0)
+          );
+        });
+      const anyAdminEdit =
+        newTitle !== req.title ||
+        newPurpose !== req.purposeOfUse ||
+        newSupplierId !== req.supplierId ||
+        Number(req.tax || 0) !== parsedTaxCheck ||
+        itemsChanged;
+
+      if (anyAdminEdit) {
+        officerChangeNotice = 'Higher Admin made changes to this PO.';
+      }
+    }
+
     await this.prisma.requisitionItem.deleteMany({
       where: { requisitionId },
     });
@@ -484,6 +535,8 @@ async createAdmin(tenantId: string, data: { email: string; password: string }) {
         ...(data.purposeOfUse !== undefined ? { purposeOfUse: data.purposeOfUse.trim() } : {}),
         supplierId: data.supplierId || null,
         tax: parsedTax,
+        engineerChangeNotice,
+        officerChangeNotice,
       },
       include: {
         items: { include: { category: true } },

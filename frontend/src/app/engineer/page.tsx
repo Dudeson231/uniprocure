@@ -727,6 +727,14 @@ export default function EngineerDashboard() {
                         </div>
                       </div>
 
+                      {(req.approvalStatus === "APPROVED" ||
+                        ["APPROVED", "ORDERED", "RECEIVED"].includes(req.status)) &&
+                        req.engineerChangeNotice && (
+                          <div className="bg-blue-50 border border-blue-200 text-blue-900 p-3 rounded text-xs">
+                            <strong>PO Update Notice:</strong> {req.engineerChangeNotice}
+                          </div>
+                        )}
+
                       {req.rejectionReason && (
                         <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded text-xs">
                           <strong>Admin Rejection Reason:</strong> {req.rejectionReason}

@@ -541,6 +541,11 @@ export default function OfficerDashboard() {
                         <tr key={req.id} className="hover:bg-slate-50">
                           <td className="p-3">
                             <p className="font-semibold text-slate-900">{req.title}</p>
+                            {req.officerChangeNotice && (
+                              <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-2 py-0.5 font-medium mt-1 inline-block">
+                                🔔 {req.officerChangeNotice}
+                              </p>
+                            )}
                             {req.rejectionReason && (
                               <p className="text-xs text-red-600 font-medium mt-1">
                                 ✕ Rejected: {req.rejectionReason}
