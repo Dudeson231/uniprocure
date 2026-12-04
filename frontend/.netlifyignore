@@ -1,0 +1,7 @@
+node_modules
+.next
+.git-nested-backup
+.env
+.env.local
+
+out
